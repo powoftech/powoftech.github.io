@@ -1,0 +1,44 @@
+:root {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Helvetica,
+    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --page-inline: clamp(1.25rem, 4.2vw, 4.5rem);
+  --page-max: 1440px;
+  --space-section: clamp(4.25rem, 7.65vw, 7.65rem);
+  --radius-control: 0.75rem;
+  --radius-pill: 999px;
+  --header-height: 5.5rem;
+  --ink: #1d1d1f;
+  --ink-soft: #515154;
+  --ink-faint: #6e6e73;
+  --background: #f5f5f7;
+  --background-elevated: #ffffff;
+  --surface-hover: #e8f4f3;
+  --line: #1d1d1f1a;
+  --accent: #126872;
+  --accent-soft: #d3eeec;
+  --selection: #85ced173;
+  --focus: #126872;
+  --button-background: #1d1d1f;
+  --button-foreground: #ffffff;
+  --button-hover: #3a3a3c;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --ink: #f5f5f7;
+  --ink-soft: #c7c7cc;
+  --ink-faint: #aeaeb2;
+  --background: #000000;
+  --background-elevated: #1d1d1f;
+  --surface-hover: #183438;
+  --line: #f5f5f724;
+  --accent: #85ced1;
+  --accent-soft: #183438;
+  --selection: #85ced14d;
+  --focus: #85ced1;
+  --button-background: #f5f5f7;
+  --button-foreground: #1d1d1f;
+  --button-hover: #d9d9de;
+  color-scheme: dark;
+}
