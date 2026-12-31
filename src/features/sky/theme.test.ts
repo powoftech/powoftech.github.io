@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { contrast, hexToOklab } from "../../lib/color"
+import { contrast, hexToOklab, mixOklab, oklabToHex } from "../../lib/color"
 import { sunAt } from "./astronomy"
 import { pantone, skyColors } from "./palette"
 import type { Appearance } from "./palette"
 import { home, instantAt } from "./testing"
-import { themeFrom } from "./theme"
+import { themeFrom, tintsFrom } from "./theme"
 
 const appearances: Appearance[] = ["light", "dark"]
 
+const colorsAt = (minutes: number, cloud: number, appearance: Appearance) =>
+  skyColors(sunAt(instantAt("2027-01-01", minutes), home), cloud, appearance)
 const themeAt = (minutes: number, cloud: number, appearance: Appearance) =>
-  themeFrom(
-    skyColors(sunAt(instantAt("2027-01-01", minutes), home), cloud, appearance).horizon,
-    appearance,
-  )
+  themeFrom(colorsAt(minutes, cloud, appearance).horizon, appearance)
+
+/** The page's colors down the sky, from its top to the horizon. Mixed as in ContactLine.css. */
+function tintsAt(minutes: number, cloud: number, appearance: Appearance): string[] {
+  const colors = colorsAt(minutes, cloud, appearance)
+  const { sheet } = themeFrom(colors.horizon, appearance)
+  const { zenith, middle, horizon } = tintsFrom(colors, sheet, appearance)
+  const between = (from: string, to: string) =>
+    oklabToHex(mixOklab(hexToOklab(from), hexToOklab(to), 0.5))
+  return [zenith, between(zenith, middle), middle, between(middle, horizon), horizon]
+}
 
 const hue = (hex: string) => {
   const { a, b } = hexToOklab(hex)
@@ -63,5 +72,42 @@ describe("themeFrom", () => {
 
   it("copes with a sky that has no color", () => {
     expect(themeFrom("#808080", "light").accent).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})
+
+describe("tintsFrom", () => {
+  it.each(appearances)(
+    "stays readable on the sheet and on a card in %s appearance",
+    (appearance) => {
+      for (let minutes = 0; minutes < 1440; minutes += 10) {
+        for (const cloud of [0, 0.5, 1]) {
+          const { sheet, fill } = themeAt(minutes, cloud, appearance)
+          for (const tint of tintsAt(minutes, cloud, appearance)) {
+            expect(contrast(tint, sheet)).toBeGreaterThanOrEqual(4.5)
+            expect(contrast(tint, fill)).toBeGreaterThanOrEqual(4.5)
+          }
+        }
+      }
+    },
+  )
+
+  it("goes from the color overhead to the color at the horizon", () => {
+    // Just after sunset the sky is blue above and pink below.
+    const sunset = 17 * 60 + 40
+    const { zenith, horizon } = colorsAt(sunset, 0, "light")
+    const tints = tintsAt(sunset, 0, "light")
+    expect(hueGap(tints.at(0)!, zenith)).toBeLessThan(15)
+    expect(hueGap(tints.at(-1)!, horizon)).toBeLessThan(15)
+    expect(hueGap(zenith, horizon)).toBeGreaterThan(60)
+  })
+
+  it.each(appearances)("never jumps from one minute to the next in %s appearance", (appearance) => {
+    let before = tintsAt(0, 0, appearance)
+    for (let minutes = 1; minutes < 1440; minutes++) {
+      const after = tintsAt(minutes, 0, appearance)
+      const steps = after.map((tint, index) => distance(before[index]!, tint))
+      expect(Math.max(...steps)).toBeLessThan(0.04)
+      before = after
+    }
   })
 })

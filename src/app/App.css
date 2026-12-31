@@ -4,17 +4,17 @@
   flex-direction: column;
 }
 
-#top,
-.sheet {
+#top {
   flex: 1 0 auto;
 }
 
 /*
- * The list gets a screen of its own, so that scrolling down never comes to rest with the name cut
- * in half.
+ * The sheet gets a screen of its own, so that scrolling down never comes to rest with the name cut
+ * in half. Exactly the part between the browser's toolbars, or on phones that show them the page
+ * would scroll on by their height, and take the name on the sheet with it.
  */
 #root {
-  min-height: calc(100svh - var(--sheet-peek) + 100lvh - 1rem);
+  min-height: calc(100svh - var(--sheet-peek) + 100dvh - var(--sheet-gap));
 }
 
 /* Marks how far down the page still counts as the first screen. */
@@ -26,7 +26,7 @@
 
 /*
  * A sheet that rests at the bottom of the sky and slides up over it. Before scrolling, only its
- * edge shows. The title starts far enough down that it is never cut in half by the screen, and that
+ * edge shows. The addresses start far enough down that none is cut in half by the screen, and that
  * the handle has room to turn into a button.
  */
 .sheet {
@@ -35,11 +35,15 @@
   display: flex;
   flex-direction: column;
   margin-top: calc(var(--sheet-radius) * -1);
+  /* The smallest screen, so that nothing in the middle moves when toolbars come and go. */
+  min-height: calc(100svh - var(--sheet-gap) - var(--footer));
   padding-top: 4.5rem;
   position: relative;
+  /* For the addresses on it, which arrive as it comes up. See Contacts.css. */
+  view-timeline: --sheet;
 }
 
-/* Spare room on a tall screen goes above and below the list alike. */
+/* Spare room on a tall screen goes above and below the addresses alike. */
 .sheet > .column {
   margin-block: auto;
 }

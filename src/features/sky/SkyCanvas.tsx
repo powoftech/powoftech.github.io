@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef } from "react"
 
+import { REDUCED_MOTION } from "../../lib/media"
 import { useMediaQuery } from "../../lib/useMediaQuery"
 import { moonAt, siderealTime } from "./astronomy"
-import { REDUCED_MOTION } from "./frame"
 import { windStrength } from "./measures"
 import type { Effects } from "./measures"
 import { cloudColors } from "./palette"

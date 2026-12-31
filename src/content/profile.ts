@@ -1,7 +1,10 @@
+/** The same everywhere, and part of every address. */
+const username = "powoftech"
+
 export const profile = {
   name: "Phuong Dang",
-  handle: "@powoftech",
-  email: "phuong@powoftech.me",
+  username,
+  email: `phuong@${username}.me`,
   location: {
     city: "Ho Chi Minh City",
     country: "Vietnam",
@@ -14,34 +17,8 @@ export const profile = {
 } as const
 
 export const socialLinks = [
-  {
-    id: "github",
-    name: "GitHub",
-    handle: "powoftech",
-    url: "https://github.com/powoftech",
-    icon: "github",
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    handle: "powoftech",
-    url: "https://gitlab.com/powoftech",
-    icon: "gitlab",
-  },
-  {
-    id: "linkedin",
-    name: "LinkedIn",
-    handle: "powoftech",
-    url: "https://linkedin.com/in/powoftech",
-    icon: "linkedin",
-  },
-  {
-    id: "x",
-    name: "X",
-    handle: "powoftech",
-    url: "https://x.com/powoftech",
-    icon: "x",
-  },
+  { name: "GitHub", url: `https://github.com/${username}` },
+  { name: "GitLab", url: `https://gitlab.com/${username}` },
+  { name: "LinkedIn", url: `https://linkedin.com/in/${username}` },
+  { name: "X", url: `https://x.com/${username}` },
 ] as const
-
-export type SocialLink = (typeof socialLinks)[number]

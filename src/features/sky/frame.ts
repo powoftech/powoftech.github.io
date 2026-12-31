@@ -4,11 +4,8 @@ import { darkness, skyColors } from "./palette"
 import type { Appearance, SkyColors } from "./palette"
 import type { Place } from "./place"
 import { altitudeToY, minutesToX } from "./projection"
-import { themeFrom } from "./theme"
+import { themeFrom, tintsFrom } from "./theme"
 import { minutesIntoDay } from "./time"
-
-export const DARK_APPEARANCE = "(prefers-color-scheme: dark)"
-export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
 
 /** A point in the sky, as fractions of its width and height. */
 export interface Point {
@@ -26,6 +23,8 @@ export interface SkyFrame {
   darkness: number
   /** How clearly the sun shows, from 0 behind thick cloud or at night to 1 in a clear sky. */
   sunshine: number
+  /** How clearly the stars show, from 0 by day or behind cloud to 1 on a clear night. */
+  starlight: number
   appearance: Appearance
   colors: SkyColors
 }
@@ -48,13 +47,14 @@ export function createFrame(
     },
     darkness: dark,
     sunshine: (1 - dark) * (1 - 0.8 * cloud ** 2),
+    starlight: dark * (1 - cloud),
     appearance,
     colors: skyColors(sun, cloud, appearance),
   }
 }
 
 /** The CSS variables that color a sky and place its sun, for whichever element shows it. */
-export function skyVariables({ point, darkness, sunshine, colors }: SkyFrame) {
+export function skyVariables({ point, darkness, sunshine, starlight, colors }: SkyFrame) {
   const darkInk = colors.ink === "#000000"
   return {
     "--sky-zenith": colors.zenith,
@@ -68,6 +68,7 @@ export function skyVariables({ point, darkness, sunshine, colors }: SkyFrame) {
     "--sun-y": point.y.toFixed(4),
     "--daylight": (1 - darkness).toFixed(3),
     "--sunshine": sunshine.toFixed(3),
+    "--starlight": starlight.toFixed(3),
     // Glare around the sun would wash out white text next to it.
     "--glare": darkInk ? "1" : "0.3",
   }
@@ -77,6 +78,7 @@ export function skyVariables({ point, darkness, sunshine, colors }: SkyFrame) {
 export function applyFrame(frame: SkyFrame): void {
   const { colors, appearance } = frame
   const theme = themeFrom(colors.horizon, appearance)
+  const tints = tintsFrom(colors, theme.sheet, appearance)
   const { style } = document.documentElement
   const variables = {
     ...skyVariables(frame),
@@ -87,6 +89,9 @@ export function applyFrame(frame: SkyFrame): void {
     "--separator": theme.separator,
     "--fill": theme.fill,
     "--fill-pressed": theme.fillPressed,
+    "--tint-zenith": tints.zenith,
+    "--tint-middle": tints.middle,
+    "--tint-horizon": tints.horizon,
   }
   for (const [name, value] of Object.entries(variables)) style.setProperty(name, value)
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colors.zenith

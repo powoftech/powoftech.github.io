@@ -2,22 +2,20 @@ import { copy } from "../../content/copy"
 
 import "./SiteFooter.css"
 
-const { copyright, credits } = copy.footer
-
+/** Says in a sentence each where the weather and the visitor's city come from. */
 export function SiteFooter() {
   return (
     <footer className="site-footer">
-      <p>{copyright}</p>
-      <ul className="site-footer__credits">
-        {credits.map(({ text, url }) => (
-          <li key={url}>
-            <a href={url} rel="noreferrer" target="_blank">
-              {text}
-              <span className="visually-hidden"> ({copy.connect.external})</span>
-            </a>
-          </li>
-        ))}
-      </ul>
+      {copy.footer.credits.map(({ text, name, url }) => (
+        <span key={url}>
+          {text}{" "}
+          <a href={url} rel="noreferrer" target="_blank">
+            {name}
+            <span className="visually-hidden"> ({copy.connect.external})</span>
+          </a>
+          {". "}
+        </span>
+      ))}
     </footer>
   )
 }

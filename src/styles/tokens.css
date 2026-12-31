@@ -166,6 +166,25 @@
   syntax: "<color>";
 }
 
+/* The sky from its top to the horizon, in colors that can be read on the page. */
+@property --tint-zenith {
+  inherits: true;
+  initial-value: #006666;
+  syntax: "<color>";
+}
+
+@property --tint-middle {
+  inherits: true;
+  initial-value: #006666;
+  syntax: "<color>";
+}
+
+@property --tint-horizon {
+  inherits: true;
+  initial-value: #006664;
+  syntax: "<color>";
+}
+
 :root {
   color-scheme: light dark;
 
@@ -182,6 +201,9 @@
   --separator: light-dark(#cde1e0, #293e3d);
   --fill: light-dark(#d5f3f1, #133130);
   --fill-pressed: light-dark(#b8e9e7, #144341);
+  --tint-zenith: light-dark(#006666, #47c6c2);
+  --tint-middle: light-dark(#006666, #47c6c2);
+  --tint-horizon: light-dark(#006664, #47c6c2);
 
   /* Defaults for the sky until the boot script runs, or if scripts are off. */
   --sky-ink: #000000;
@@ -191,6 +213,7 @@
   --sun-y: 0.3;
   --daylight: 1;
   --sunshine: 1;
+  --starlight: 0;
   --glare: 1;
 
   --gutter: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
@@ -198,6 +221,9 @@
   --sheet-radius: 2rem;
   /* How much of the sheet shows below the sky before scrolling. */
   --sheet-peek: 2.5rem;
+  /* How much of the sky still shows above the sheet once it is up. */
+  --sheet-gap: 1rem;
+  --footer: 5.5rem;
   --control: 2.75rem;
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);

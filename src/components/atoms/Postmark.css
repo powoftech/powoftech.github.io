@@ -1,0 +1,14 @@
+.postmark {
+  color: var(--label-secondary);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.postmark text {
+  fill: currentColor;
+  font-size: 8.25px;
+  font-weight: 600;
+  stroke: none;
+  text-anchor: middle;
+}

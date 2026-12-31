@@ -3,7 +3,8 @@
  * Bundled by build/inline-boot.ts. Keep its imports small.
  */
 import { profile } from "../../content/profile"
-import { applyFrame, createFrame, DARK_APPEARANCE, REDUCED_MOTION } from "./frame"
+import { DARK_APPEARANCE, REDUCED_MOTION } from "../../lib/media"
+import { applyFrame, createFrame } from "./frame"
 
 const appearance = matchMedia(DARK_APPEARANCE).matches ? "dark" : "light"
 applyFrame(createFrame(Date.now(), profile.location, 0, appearance))

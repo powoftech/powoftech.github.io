@@ -6,6 +6,8 @@ The backdrop is the live sky over Ho Chi Minh City. The sun, moon and stars are 
 
 Visitors from elsewhere see their own sky beside it, with their own time and weather, and the two meet in the middle of the name. Touch a number and both skies act it out: the letters fill like a thermometer, rain or snow falls, wind bends the letters, mist rises. Its line for the day appears too. Point at an hour to read it.
 
+Below the sky, every address has the same word in it, so that word stands in one column in the colors of the sky. A stamp with the city's skyline under its live sky turns the addresses into a postcard to write on and sign, which goes out through the visitor's own mail app.
+
 Built with React, TypeScript, Vite+ and plain CSS, and prerendered to static HTML.
 
 ## Run locally
@@ -29,18 +31,18 @@ vp preview
 With the preview server running, browser and Lighthouse audits are available:
 
 ```sh
-pnpm exec playwright install chromium
+pnpm exec playwright install chromium webkit
 vp run audit:browser
 vp run audit:performance
 ```
 
-The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `reading` or `moments`, as in `vp run audit:browser flows`. It needs a graphics card, because the animated sky doesn't start without one.
+The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `contacts`, `reading` or `moments`, as in `vp run audit:browser flows`. The contacts are also checked in WebKit, Safari's engine, which is behind the other browsers on an iPhone as well. It needs a graphics card, because the animated sky doesn't start without one.
 
 Run the performance audit on its own. It measures the site without a graphics card, as PageSpeed Insights does; add `gpu` to measure the animated sky. Each device is measured twice, once with one sky and once with two. Reports and screenshots go to the ignored `artifacts` directory.
 
 ## Edit the site
 
-- Name, email, social links and location: `src/content/profile.ts`
+- Name, username, email, social links and location: `src/content/profile.ts`. Every address needs the username in it, because that is what lines them up.
 - Fixed text: `src/content/copy.ts`
 - The words about the weather: `src/features/sky/describe.ts`
 - The four numbers, their units, and how strongly the sky acts them out: `src/features/sky/measures.ts`
@@ -50,7 +52,7 @@ Run the performance audit on its own. It measures the site without a graphics ca
 
 Changed the name? It is set in a font that holds only its own letters, so that it spans the screen exactly on every device. Run `vpx ./scripts/subset-name-font.ts` to make a new one, then update `--name-width` in `SkyHero.css`: the width of the letters, from the first edge to the last, divided by their font size.
 
-Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city with daylight saving time needs more than that. Then update the city in `index.html` and run `vp run og-image` with the preview server running, to retake the picture used in link previews.
+Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city with daylight saving time needs more than that. Then draw the new skyline for the stamp in `Skyline.tsx`, update the city in `index.html` and run `vp run og-image` with the preview server running, to retake the picture used in link previews.
 
 ## How the sky works
 
@@ -63,6 +65,14 @@ Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city w
 
 Sky text is always pure black or white, whichever is easier to read. White letters would vanish on the white sun, so inside the disc they take the color of the sky. The rest of the page takes its hue from the sky, and its lightness from what stays readable. Tests check the contrast of the sky's text at every height of the sun, which covers any place and season, and of the page's text throughout the day. Both in light and dark, under clear and cloudy skies.
 
+## How the contacts work
+
+`Contacts.css` holds two layouts of the same five links: large in the open, and small on a card. Swapping them only changes an attribute. `useGlide.ts` measures the parts before and after, and lets them move from one place to the other, from wherever they are if a swap is turned around halfway.
+
+Every line on the card is a multiple of `--rule`, the distance between the lines for the message, which is why the lines on both halves meet. A field that is being written in lights up its lines instead of getting a ring.
+
+The addresses arrive as one and are dealt out by scrolling, with a scroll-driven animation. Browsers without those show them in place.
+
 ## Privacy
 
 There are no cookies or analytics. Two other services are asked without a prompt, so both see the visitor's IP address:
@@ -71,6 +81,8 @@ There are no cookies or analytics. Two other services are asked without a prompt
 - [Open-Meteo](https://open-meteo.com/) is asked for the weather in Ho Chi Minh City, and around the visitor's city with coordinates rounded to about 11 km. Its answers are kept in session storage and used for 15 minutes.
 
 Neither gets a referrer or anything else about the visitor. The page works without them: one sky without GeoJS, and a clear one without Open-Meteo. The footer tells visitors about both.
+
+What someone writes on the postcard, and the name they sign it with, stay on the page until they press "Send by email", which hands both to their mail app. They are never stored, and gone when the tab closes.
 
 Open-Meteo's free service is for non-commercial sites, and its license requires the credit in the footer.
 

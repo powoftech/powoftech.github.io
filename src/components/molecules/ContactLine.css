@@ -1,0 +1,66 @@
+/*
+ * Callers set --line (how tall a line is) and --after (room for what follows the name). The color
+ * comes from the sky at the line's own depth, so there can be any number of lines.
+ */
+.contact-line {
+  --address-color: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      var(--tint-zenith),
+      var(--tint-middle) calc(min(1, var(--depth) * 2) * 100%)
+    ),
+    var(--tint-horizon) calc(max(0, var(--depth) * 2 - 1) * 100%)
+  );
+
+  position: relative;
+}
+
+.contact-line__link {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  min-height: var(--line);
+  transition: opacity 200ms;
+}
+
+.contact-line__address {
+  border-radius: 0.3em;
+  display: block;
+}
+
+/* Around the address, with room for what follows the name. */
+.contact-line__link:focus-visible {
+  outline: none;
+}
+
+.contact-line__link:focus-visible .contact-line__address {
+  outline: 3px solid var(--accent);
+  outline-offset: 0.25em;
+}
+
+.contact-line__control {
+  align-items: center;
+  display: flex;
+  inset-block: 0;
+  left: calc(100% + var(--after));
+  position: absolute;
+}
+
+.contact-line__link:active .address__rest {
+  color: var(--label);
+}
+
+/* Pointing at a line makes the others step back: they lose their color, but can still be read. */
+@media (hover: hover) {
+  .contact-line:has(~ .contact-line > .contact-line__link:hover) > .contact-line__link,
+  .contact-line:has(> .contact-line__link:hover) ~ .contact-line > .contact-line__link {
+    --address-color: var(--label-secondary);
+
+    opacity: 0.85;
+  }
+
+  .contact-line__link:hover .address__rest {
+    color: var(--label);
+  }
+}

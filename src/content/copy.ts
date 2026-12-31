@@ -14,6 +14,20 @@ export const copy = {
     show: "Go to contact links",
     email: "Email",
     external: "opens in a new tab",
+    toPostcard: "Turn into a postcard",
+    toAddresses: "Back to the addresses",
+  },
+  postcard: {
+    label: "Your message",
+    hint: "Write something",
+    hintFrom: "Write something from",
+    to: "To",
+    from: "From",
+    name: "Your name",
+    send: "Send by email",
+    subject: "A postcard from your website",
+    subjectFrom: "A postcard from",
+    room: "left",
   },
   copyEmail: {
     action: "Copy",
@@ -23,11 +37,23 @@ export const copy = {
     copiedStatus: "Email address copied.",
     failedStatus: "The browser blocked copying. Select the address and copy it instead.",
   },
+  copyMessage: {
+    question: "No mail app?",
+    action: "Copy message",
+    label: "No mail app? Copy message",
+    copied: "Copied",
+    retry: "Try again",
+    copiedStatus: "Message copied.",
+    failedStatus: "The browser blocked copying. Select the message and copy it instead.",
+  },
   footer: {
-    copyright: "© Phuong Dang",
     credits: [
-      { text: "Weather data by Open-Meteo.com", url: "https://open-meteo.com/" },
-      { text: "Your city guessed from your IP address by GeoJS", url: "https://www.geojs.io/" },
+      { text: "Weather from", name: "Open-Meteo", url: "https://open-meteo.com/" },
+      {
+        text: "Your city was guessed from your IP address by",
+        name: "GeoJS",
+        url: "https://www.geojs.io/",
+      },
     ],
   },
 } as const

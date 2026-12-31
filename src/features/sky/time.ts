@@ -16,6 +16,17 @@ export function minutesIntoDay(now: number, place: Place): number {
   return (now - startOfDay(now, place)) / MINUTE
 }
 
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+
+/**
+ * The calendar day in a place, such as "1 Jan 2027". Put together by hand, because the browser's own
+ * formatter is slow to start, and this runs while the page loads.
+ */
+export function formatDate(now: number, { utcOffsetMinutes }: Place): string {
+  const date = new Date(now + utcOffsetMinutes * MINUTE)
+  return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`
+}
+
 /** Formats minutes since midnight as "2:05 PM". */
 export function formatClock(minutes: number): string {
   const whole = Math.floor(minutes) % MINUTES_PER_DAY

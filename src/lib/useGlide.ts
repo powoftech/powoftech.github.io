@@ -1,0 +1,56 @@
+import type { RefObject } from "react"
+import { flushSync } from "react-dom"
+
+import { REDUCED_MOTION } from "./media"
+
+const DURATION = 620
+/** Between one part setting off and the next. */
+const STAGGER = 45
+const EASE = "cubic-bezier(0.32, 0.72, 0, 1)"
+const NAME = "glide"
+
+const isGliding = (part: HTMLElement) => part.getAnimations().some(({ id }) => id === NAME)
+const stop = (part: HTMLElement) =>
+  part.getAnimations().forEach((animation) => animation.id === NAME && animation.cancel())
+
+/**
+ * Makes a change of layout, and lets every part marked with `data-glide` move from its old place to
+ * its new one. Parts are matched by that name, so one element can hand over to another. The layouts
+ * themselves are left to CSS. A change halfway through sets off from wherever the parts are.
+ */
+export function useGlide(root: RefObject<HTMLElement | null>): (change: () => void) => void {
+  return (change) => {
+    if (!root.current || window.matchMedia(REDUCED_MOTION).matches) return change()
+    const parts = () => [...root.current!.querySelectorAll<HTMLElement>("[data-glide]")]
+
+    const old = parts()
+    const midway = old.some(isGliding)
+    const places = new Map(old.map((part) => [part.dataset.glide, part.getBoundingClientRect()]))
+
+    flushSync(change)
+    const current = parts()
+    current.forEach(stop)
+    let moving = 0
+    for (const part of current) {
+      const from = places.get(part.dataset.glide)
+      const to = part.getBoundingClientRect()
+      if (!from?.height || !to.height || (from.top === to.top && from.right === to.right)) continue
+      // From the right, because that is where addresses line up. The same text is not exactly as
+      // wide at another size, so only its height says how much larger it is.
+      const start = `translate(${from.right - to.right}px, ${from.top - to.top}px) scale(${from.height / to.height})`
+      part.animate(
+        [
+          { transform: start, transformOrigin: "100% 0" },
+          { transform: "none", transformOrigin: "100% 0" },
+        ],
+        {
+          delay: midway ? 0 : moving++ * STAGGER,
+          duration: DURATION,
+          easing: EASE,
+          fill: "backwards",
+          id: NAME,
+        },
+      )
+    }
+  }
+}

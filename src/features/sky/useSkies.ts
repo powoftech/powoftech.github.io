@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from "react"
 
 import { profile } from "../../content/profile"
+import { DARK_APPEARANCE } from "../../lib/media"
 import { useMediaQuery } from "../../lib/useMediaQuery"
 import { whenIdle } from "../../lib/whenIdle"
-import { applyFrame, createFrame, DARK_APPEARANCE } from "./frame"
+import { applyFrame, createFrame } from "./frame"
 import type { SkyFrame } from "./frame"
 import { locateVisitor } from "./locate"
 import type { Whereabouts } from "./locate"

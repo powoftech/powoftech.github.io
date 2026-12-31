@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import { berlin, home, sydney } from "./testing"
-import { formatClock, formatHour, minutesIntoDay } from "./time"
+import { formatClock, formatDate, formatHour, minutesIntoDay } from "./time"
 
 describe("the time in a place", () => {
   // Half past midnight in the city, and still the day before in Berlin.
@@ -13,6 +13,20 @@ describe("the time in a place", () => {
     [sydney, "4:30 AM"],
   ])("does not depend on where the browser is, %#", (place, clock) => {
     expect(formatClock(minutesIntoDay(instant, place))).toBe(clock)
+  })
+
+  it.each([
+    [home, "1 Jan 2027"],
+    [berlin, "31 Dec 2026"],
+    [sydney, "1 Jan 2027"],
+  ])("has the date of the place, %#", (place, date) => {
+    expect(formatDate(instant, place)).toBe(date)
+  })
+
+  it("changes the date at midnight there", () => {
+    const midnight = Date.parse("2027-01-01T00:00:00+07:00")
+    expect(formatDate(midnight - 1, home)).toBe("31 Dec 2026")
+    expect(formatDate(midnight, home)).toBe("1 Jan 2027")
   })
 
   it("shows midnight and noon as 12", () => {

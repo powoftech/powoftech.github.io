@@ -1,5 +1,6 @@
 import { contrast, hexToOklab, oklabToHex } from "../../lib/color"
-import type { Appearance } from "./palette"
+import type { Oklab } from "../../lib/color"
+import type { Appearance, SkyColors } from "./palette"
 
 /** Every color outside the sky itself. Each one is published under the same name in tokens.css. */
 export interface Theme {
@@ -14,6 +15,13 @@ export interface Theme {
   fill: string
   /** A pressed fill, or a control resting on a filled row. */
   fillPressed: string
+}
+
+/** The sky from its top to the horizon, in colors that can be read on the page. */
+export interface Tints {
+  zenith: string
+  middle: string
+  horizon: string
 }
 
 /** An OKLab lightness, and how much color it carries under a vivid sky. */
@@ -53,43 +61,68 @@ const recipes: Record<Appearance, Recipe> = {
   },
 }
 
+/** A color's direction away from grey, and how far it goes. */
+function hueOf({ a, b }: Oklab) {
+  const chroma = Math.hypot(a, b) || 1e-6
+  return { a: a / chroma, b: b / chroma, chroma }
+}
+
+/**
+ * How much color a sky passes on, from 0 to 1. Pale skies gain color and vivid ones level off. Grey,
+ * overcast skies stay close to grey, which also hides the jump in hue when the sky passes through
+ * grey on its way from pink to blue.
+ */
+const vividnessOf = (chroma: number, { accentChroma }: Recipe) =>
+  Math.tanh((chroma * 2.4) / accentChroma)
+
+/** The hue of a sky color, as light or dark as it takes to be readable on the sheet. */
+function readableOn(sheet: string, color: Oklab, appearance: Appearance): string {
+  const recipe = recipes[appearance]
+  const { a, b, chroma } = hueOf(color)
+  const amount = recipe.accentChroma * vividnessOf(chroma, recipe)
+  const colorAt = (l: number) => oklabToHex({ l, a: a * amount, b: b * amount })
+
+  // Halves the range until the lightness sits just past the contrast it needs.
+  let [tooClose, farEnough] = appearance === "light" ? [1, 0] : [0, 1]
+  for (let step = 0; step < 10; step++) {
+    const middle = (tooClose + farEnough) / 2
+    if (contrast(colorAt(middle), sheet) >= recipe.accentContrast) farEnough = middle
+    else tooClose = middle
+  }
+  return colorAt(farEnough)
+}
+
 /**
  * Colors the rest of the page by the sky. Only the sky's hue is used, and how vivid it is: over a day
  * its brightness swings from nearly white to nearly black, while a page has to stay readable.
  */
 export function themeFrom(sky: string, appearance: Appearance): Theme {
-  const { tones, accentContrast, accentChroma } = recipes[appearance]
-  const { a, b } = hexToOklab(sky)
-  const chroma = Math.hypot(a, b) || 1e-6
-  const paint = ([lightness, amount]: Tone) =>
-    oklabToHex({ l: lightness, a: (a / chroma) * amount, b: (b / chroma) * amount })
-
-  // Pale skies gain color and vivid ones level off. Grey, overcast skies stay close to grey, which
-  // also hides the jump in hue when the sky passes through grey on its way from pink to blue.
-  const vividness = Math.tanh((chroma * 2.4) / accentChroma)
-  const tint = Math.min(1, vividness * 2)
-  const tone = (name: keyof typeof tones) => paint([tones[name][0], tones[name][1] * tint])
+  const recipe = recipes[appearance]
+  const color = hexToOklab(sky)
+  const { a, b, chroma } = hueOf(color)
+  const tint = Math.min(1, vividnessOf(chroma, recipe) * 2)
+  const tone = (name: keyof Recipe["tones"]) => {
+    const [l, amount] = recipe.tones[name]
+    return oklabToHex({ l, a: a * amount * tint, b: b * amount * tint })
+  }
 
   const sheet = tone("sheet")
   return {
     sheet,
     label: tone("label"),
     labelSecondary: tone("labelSecondary"),
-    accent: readableAccent(),
+    accent: readableOn(sheet, color, appearance),
     separator: tone("separator"),
     fill: tone("fill"),
     fillPressed: tone("fillPressed"),
   }
+}
 
-  /** Halves the range until the lightness sits just past the contrast it needs. */
-  function readableAccent(): string {
-    const colorAt = (lightness: number) => paint([lightness, accentChroma * vividness])
-    let [tooClose, farEnough] = appearance === "light" ? [1, 0] : [0, 1]
-    for (let step = 0; step < 10; step++) {
-      const middle = (tooClose + farEnough) / 2
-      if (contrast(colorAt(middle), sheet) >= accentContrast) farEnough = middle
-      else tooClose = middle
-    }
-    return colorAt(farEnough)
-  }
+export function tintsFrom(
+  { zenith, middle, horizon }: Pick<SkyColors, "zenith" | "middle" | "horizon">,
+  sheet: string,
+  appearance: Appearance,
+): Tints {
+  const readable = (sky: string) => readableOn(sheet, hexToOklab(sky), appearance)
+  return { zenith: readable(zenith), middle: readable(middle), horizon: readable(horizon) }
 }

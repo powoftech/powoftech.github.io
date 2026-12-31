@@ -25,7 +25,10 @@
     --accent 900ms ease-out,
     --separator 900ms ease-out,
     --fill 900ms ease-out,
-    --fill-pressed 900ms ease-out;
+    --fill-pressed 900ms ease-out,
+    --tint-zenith 900ms ease-out,
+    --tint-middle 900ms ease-out,
+    --tint-horizon 900ms ease-out;
 }
 
 body {

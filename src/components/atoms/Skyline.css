@@ -1,0 +1,34 @@
+.skyline {
+  --city: color-mix(in oklab, var(--sky-zenith), #000000 45%);
+
+  height: 100%;
+  width: 100%;
+}
+
+.skyline__stars {
+  /* Tiny squares of their own color would blur into the night on a small stamp. */
+  stroke: #ffffff;
+  stroke-width: 0.4;
+  fill: #ffffff;
+  opacity: var(--starlight);
+}
+
+.skyline__river {
+  fill: color-mix(in oklab, var(--sky-horizon), var(--sky-zenith) 30%);
+}
+
+.skyline__city {
+  fill: var(--city);
+}
+
+/* The same city upside down, squeezed into the river. */
+.skyline__reflection {
+  fill: var(--city);
+  opacity: 0.25;
+  transform: translateY(80px) scaleY(-0.4) translateY(-80px);
+}
+
+.skyline__windows {
+  fill: #ffdf9e;
+  opacity: calc(1 - var(--daylight));
+}

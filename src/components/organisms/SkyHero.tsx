@@ -7,8 +7,7 @@ import { atRest, effectsOf, sharedScale, unitsFor } from "../../features/sky/mea
 import { SkyCanvas } from "../../features/sky/SkyCanvas"
 import { useExploring } from "../../features/sky/useExploring"
 import type { Side } from "../../features/sky/useExploring"
-import { useSkies } from "../../features/sky/useSkies"
-import type { Sky } from "../../features/sky/useSkies"
+import type { Skies, Sky } from "../../features/sky/useSkies"
 import { SkyBackdrop } from "../atoms/SkyBackdrop"
 import { SkyMist } from "../atoms/SkyMist"
 import { SkyPane } from "./SkyPane"
@@ -16,12 +15,13 @@ import { SkyPane } from "./SkyPane"
 import "./SkyHero.css"
 
 interface SkyHeroProps {
+  /** Null while prerendering. */
+  skies: Skies | null
   titleRef: Ref<HTMLHeadingElement>
 }
 
 /** The heading: the sky over the city, with the visitor's own sky beside it once it is known. */
-export function SkyHero({ titleRef }: SkyHeroProps) {
-  const skies = useSkies()
+export function SkyHero({ skies, titleRef }: SkyHeroProps) {
   const exploring = useExploring()
   const { measure, hour, wide, skyHandlers, onHeroLeave } = exploring
   const { city, country } = profile.location

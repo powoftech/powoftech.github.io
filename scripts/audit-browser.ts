@@ -1,12 +1,13 @@
 import { mkdir } from "node:fs/promises"
 
-import AxeBuilder from "@axe-core/playwright"
-import { devices } from "@playwright/test"
+import { devices, webkit } from "@playwright/test"
 import type { Page } from "@playwright/test"
 
 import { launch, openSite, runAll } from "./lib/browser.ts"
 import type { Moment, Visitor } from "./lib/browser.ts"
+import { contactAudits } from "./lib/contacts.ts"
 import { inspectText } from "./lib/pixels.ts"
+import { auditAccessibility, check, results } from "./lib/report.ts"
 
 const email = "phuong@powoftech.me"
 const widths = [320, 375, 768, 1024, 1440]
@@ -37,26 +38,6 @@ const screens: [width: number, height: number][] = [
 
 const browser = await launch()
 const started = Date.now()
-let passed = 0
-let failed = 0
-
-function check(label: string, condition: boolean, details = "") {
-  if (condition) passed++
-  else {
-    failed++
-    console.error(`FAIL ${label}${details ? `: ${details}` : ""}`)
-  }
-}
-
-async function auditAccessibility(page: Page, label: string) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-    .analyze()
-  const details = violations.flatMap(({ id, nodes }) =>
-    nodes.map((node) => `${id} at ${node.target.join(" ")}`),
-  )
-  check(`accessibility, ${label}`, violations.length === 0, details.join("; "))
-}
 
 /** Waits until it is clear how many skies there are, and until they have stopped moving. */
 async function skiesSettle(page: Page) {
@@ -97,11 +78,6 @@ const layoutShift = (page: Page) =>
         setTimeout(() => resolve(0), 300)
       }),
   )
-const lefts = (page: Page, selector: string) =>
-  page
-    .locator(selector)
-    .evaluateAll((items) => new Set(items.map((item) => item.getBoundingClientRect().left)).size)
-
 /** Layout, wording and accessibility at one width, appearance, time and weather. */
 async function auditMoment(width: number, colorScheme: Scheme, moment: (typeof moments)[number]) {
   const { time, weather, visitor = "nearby", press } = moment
@@ -141,10 +117,6 @@ async function auditMoment(width: number, colorScheme: Scheme, moment: (typeof m
     `the name takes ${upright ? "two lines" : "one line"}, ${label}`,
     lines === (upright ? 2 : 1),
   )
-  check(`five contact rows, ${label}`, (await page.locator(".contact-row__link").count()) === 5)
-  check(`names line up, ${label}`, (await lefts(page, ".contact-row__name")) === 1)
-  check(`values line up, ${label}`, (await lefts(page, ".contact-row__value")) === 1)
-
   await auditAccessibility(page, label)
   check(`no errors, ${label}`, errors.length === 0, errors.join("; "))
   if (width === 375 || width === 1440) {
@@ -570,21 +542,21 @@ async function auditSheet() {
 
   const still = await openSite(browser, moment, { viewport, reducedMotion: "reduce" })
   const handle = still.page.getByRole("link", { name: "Go to contact links" })
-  const lastRowShows = () =>
+  const lastLineShows = () =>
     still.page
-      .locator(".contact-row")
+      .locator(".contact-line")
       .last()
-      .evaluate((row) => row.getBoundingClientRect().bottom <= innerHeight)
-  check("the list starts out below the screen", !(await lastRowShows()))
+      .evaluate((line) => line.getBoundingClientRect().bottom <= innerHeight)
+  check("the list starts out below the screen", !(await lastLineShows()))
   // Far from the bar, to prove that the whole edge can be pressed.
   await still.page.mouse.click(200, viewport.height - 12)
   await still.page.locator(".sheet[data-waiting]").waitFor()
-  check("pressing the edge of the sheet shows the list", await lastRowShows())
+  check("pressing the edge of the sheet shows the list", await lastLineShows())
   await still.page.evaluate(() => scrollTo(0, 0))
   await still.page.locator(".sheet:not([data-waiting])").waitFor()
   await handle.press("Enter")
   await still.page.locator(".sheet[data-waiting]").waitFor()
-  check("the handle works from the keyboard", await lastRowShows())
+  check("the handle works from the keyboard", await lastLineShows())
   check(
     "the handle hands focus to the list",
     (await still.page.evaluate(() => document.activeElement?.id)) === "connect",
@@ -685,7 +657,7 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
       second.top < first.bottom - 0.5
     return {
       peek: Math.round(innerHeight - sheet.top),
-      title: Math.round(find("#connect").top - innerHeight),
+      addresses: Math.round(find(".contact-line").top - innerHeight),
       gap: Math.round(sheet.top - Math.max(...tiles.map((tile) => box(tile).bottom))),
       words: Math.min(
         ...[...document.querySelectorAll(".place-weather__place")].map((part) => box(part).top),
@@ -722,7 +694,7 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
   })
   const name = await inspectText(page, "name")
   check(`the edge of the sheet shows, ${label}`, now.peek === 40, `${now.peek}px`)
-  check(`the title is not cut in half, ${label}`, now.title >= 0, `${now.title}px`)
+  check(`no address is cut in half, ${label}`, now.addresses >= 0, `${now.addresses}px`)
   check(`the rise stays clear of the numbers, ${label}`, now.gap >= 12, `${now.gap}px`)
   check(`the whole sun shows at noon, ${label}`, now.sunTop >= 0, `${now.sunTop}px`)
   check(
@@ -760,12 +732,12 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
     const tiles = [...document.querySelectorAll(".weather-number")]
     return {
       name: getComputedStyle(document.querySelector(".sheet-handle__title")!).opacity,
-      room: box("#connect").top - box(".sheet-handle__grip").bottom,
+      room: box(".contact-line").top - box(".sheet-handle__grip").bottom,
       numbers: Math.max(...tiles.map((tile) => tile.getBoundingClientRect().bottom)),
     }
   })
   check(`the handle has turned into the name, ${label}`, end.name === "1", end.name)
-  check(`the name keeps its distance from the title, ${label}`, end.room >= 12, `${end.room}px`)
+  check(`the name keeps its distance from them, ${label}`, end.room >= 2, `${end.room}px`)
   check(`no part of a number is left over, ${label}`, end.numbers <= 0, `${end.numbers}px`)
   await close()
 }
@@ -819,7 +791,9 @@ const pageColors = (page: Page) =>
       getComputedStyle(document.querySelector(selector)!)[property]
     return [
       color("body", "backgroundColor"),
-      color(".contact-row__icon", "color"),
+      ...[...document.querySelectorAll(".address__word")].map(
+        (word) => getComputedStyle(word).color,
+      ),
       color(".copy-button", "backgroundColor"),
     ]
   })
@@ -858,32 +832,9 @@ async function auditColors() {
     .evaluate((button) => getComputedStyle(button).backdropFilter)
   check("the numbers are made of glass", glass.includes("blur"), glass)
 
-  const separatorOpacity = (row: number) =>
-    page
-      .locator(".contact-row")
-      .nth(row)
-      .evaluate((element) => getComputedStyle(element, "::before").opacity)
-  await page.locator(".contact-row__name").nth(2).hover()
+  await page.locator(".contact-line__link").nth(2).hover()
   await page.waitForTimeout(400)
-  check(
-    "separators step aside for a highlighted row",
-    (await Promise.all([1, 2, 3, 4].map(separatorOpacity))).join() === "1,0,0,1",
-  )
-  check(
-    "the arrow of a highlighted row lets the pointer through to the link",
-    await page
-      .locator(".contact-row")
-      .nth(2)
-      .evaluate((row) => {
-        const arrow = row.querySelector(".contact-row__trailing > svg")!.getBoundingClientRect()
-        const target = document.elementFromPoint(
-          arrow.x + arrow.width / 2,
-          arrow.y + arrow.height / 2,
-        )
-        return target === row.querySelector("a")
-      }),
-  )
-  await auditAccessibility(page, "with a row highlighted at midnight")
+  await auditAccessibility(page, "at midnight")
   await close()
 }
 
@@ -926,12 +877,17 @@ async function auditWithoutScripts() {
   const text = (await words(page, "home")).replace(/\s+/g, " ")
   check("city shows without scripts", text === "I’m in Ho Chi Minh City Vietnam", text)
   const links = await page
-    .locator(".contact-row__link")
+    .locator(".contact-line__link")
     .evaluateAll((items) => items.map((item) => item.getAttribute("href")))
   check(
     "every contact link works without scripts",
     links.length === 5 && links[0] === `mailto:${email}`,
     links.join(", "),
+  )
+  check(
+    "and nothing offers what needs one",
+    !(await page.locator(".contacts__swap").isVisible()) &&
+      !(await page.locator(".postcard-message__text").isVisible()),
   )
   await context.close()
 }
@@ -942,6 +898,9 @@ const eachWay = (moment: Moment, press?: string) =>
   [laptop, phone].flatMap((screen) =>
     schemes.map((scheme) => () => auditReading(moment, scheme, screen, press)),
   )
+
+/** Safari's engine, which is behind the other browsers on an iPhone as well. */
+const safari = await webkit.launch()
 
 /** Run every part, or name one: `vp run audit:browser flows`. */
 const parts = {
@@ -996,6 +955,7 @@ const parts = {
     () => auditReading({ time: "05:50", weather: "rain" }, "light", [375, 553]),
     () => auditReading({ time: "17:33", weather: "rain" }, "light", [375, 553]),
   ],
+  contacts: [browser, safari].flatMap((engine) => contactAudits(engine, screens)),
   moments: widths.flatMap((width) =>
     schemes.flatMap((scheme) => moments.map((moment) => () => auditMoment(width, scheme, moment))),
   ),
@@ -1003,9 +963,9 @@ const parts = {
 const chosen = Object.keys(parts).filter(
   (part) => process.argv[2] === part,
 ) as (keyof typeof parts)[]
-const jobs = (chosen.length ? chosen : (["flows", "reading", "moments"] as const)).flatMap(
-  (part) => parts[part],
-)
+const jobs = (
+  chosen.length ? chosen : (["flows", "contacts", "reading", "moments"] as const)
+).flatMap((part) => parts[part])
 
 try {
   await mkdir("artifacts", { recursive: true })
@@ -1013,8 +973,9 @@ try {
     check("ran to the end", false, error instanceof Error ? error.message.slice(0, 400) : ""),
   )
 } finally {
-  await browser.close()
+  await Promise.all([browser.close(), safari.close()])
 }
 
+const { passed, failed } = results()
 console.log(`${passed} passed, ${failed} failed in ${Math.round((Date.now() - started) / 1000)}s`)
 if (failed) process.exitCode = 1

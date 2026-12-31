@@ -1,0 +1,64 @@
+/*
+ * Everything is measured in the stamp's own font size, so that one number sets how large it is.
+ * Callers can set --tooth, which has to fit both sides a whole number of times.
+ */
+.sky-stamp {
+  display: block;
+  filter: drop-shadow(0 0.5px 1px #00000040);
+  flex: none;
+  height: 6em;
+  width: 5em;
+}
+
+/* Holes all along the edge. The middle is covered up again. */
+.sky-stamp__paper {
+  --hole: var(--tooth, 0.5em);
+
+  background: #ffffff;
+  display: block;
+  height: 100%;
+  mask:
+    linear-gradient(#000000 0 0) center / calc(100% - var(--hole)) calc(100% - var(--hole))
+      no-repeat,
+    radial-gradient(circle, transparent 32%, #000000 36%) calc(var(--hole) / -2)
+      calc(var(--hole) / -2) / var(--hole) var(--hole);
+  padding: 0.45em;
+}
+
+/* The skyline stands where the sky ends, and the sun goes down behind it. See Skyline.tsx. */
+.sky-stamp__picture {
+  --horizon: 78.4%;
+
+  background: linear-gradient(
+    var(--sky-zenith),
+    var(--sky-middle) calc(var(--horizon) * 0.55),
+    var(--sky-horizon) var(--horizon)
+  );
+  display: block;
+  height: 100%;
+  overflow: clip;
+  position: relative;
+}
+
+.sky-stamp__sun {
+  background: #ffffff;
+  border-radius: 50%;
+  height: 1.1em;
+  left: calc(var(--sun-x) * 100%);
+  margin: -0.55em;
+  opacity: var(--daylight);
+  position: absolute;
+  top: calc(var(--sun-y) * var(--horizon));
+  width: 1.1em;
+}
+
+.sky-stamp .skyline {
+  inset: 0;
+  position: absolute;
+}
+
+@media (forced-colors: active) {
+  .sky-stamp {
+    forced-color-adjust: none;
+  }
+}

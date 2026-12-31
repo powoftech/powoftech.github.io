@@ -1,13 +1,7 @@
-import { faGithub } from "@fortawesome/free-brands-svg-icons/faGithub"
-import { faGitlab } from "@fortawesome/free-brands-svg-icons/faGitlab"
-import { faLinkedin } from "@fortawesome/free-brands-svg-icons/faLinkedin"
-import { faXTwitter } from "@fortawesome/free-brands-svg-icons/faXTwitter"
 import { faCopy } from "@fortawesome/free-regular-svg-icons/faCopy"
-import { faArrowUpRightFromSquare } from "@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare"
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck"
 import { faCircleExclamation } from "@fortawesome/free-solid-svg-icons/faCircleExclamation"
 import { faDroplet } from "@fortawesome/free-solid-svg-icons/faDroplet"
-import { faEnvelope } from "@fortawesome/free-solid-svg-icons/faEnvelope"
 import { faSnowflake } from "@fortawesome/free-solid-svg-icons/faSnowflake"
 import { faTemperatureHalf } from "@fortawesome/free-solid-svg-icons/faTemperatureHalf"
 import { faUmbrella } from "@fortawesome/free-solid-svg-icons/faUmbrella"
@@ -17,17 +11,11 @@ const icons = {
   alert: faCircleExclamation,
   check: faCheck,
   copy: faCopy,
-  external: faArrowUpRightFromSquare,
-  github: faGithub,
-  gitlab: faGitlab,
   humidity: faDroplet,
-  linkedin: faLinkedin,
-  mail: faEnvelope,
   rain: faUmbrella,
   snow: faSnowflake,
   temperature: faTemperatureHalf,
   wind: faWind,
-  x: faXTwitter,
 } as const
 
 export type IconName = keyof typeof icons
