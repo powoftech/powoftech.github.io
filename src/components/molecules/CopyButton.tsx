@@ -14,8 +14,6 @@ const RESET_AFTER = 2500
 interface CopyButtonProps {
   value: string
   words: {
-    /** Who needs it, for a button that not everyone does. It is then a quiet one, in words only. */
-    question?: string
     action: string
     /** The action for people who can't see what is beside it. */
     label: string
@@ -54,13 +52,8 @@ export function CopyButton({ value, words, compact }: CopyButtonProps) {
         className="copy-button"
         data-compact={compact || undefined}
         onClick={handleCopy}
-        tone={words.question ? "plain" : "quiet"}
       >
-        {words.question && status === "idle" ? (
-          <span className="copy-button__question">{words.question}</span>
-        ) : (
-          <Icon name={view.icon} size={15} />
-        )}
+        <Icon name={view.icon} size={15} />
         <span className="copy-button__label">{view.label}</span>
       </Pill>
       <span className="visually-hidden" role="status">

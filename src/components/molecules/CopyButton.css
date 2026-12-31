@@ -1,8 +1,3 @@
-.copy-button__question {
-  color: var(--label-secondary);
-  font-weight: 450;
-}
-
 /*
  * Out of sight, but still there for screen readers. On all but the screens where Contacts.css lays
  * the card down, which have room for it.

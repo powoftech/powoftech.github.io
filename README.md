@@ -6,7 +6,7 @@ The backdrop is the live sky over Ho Chi Minh City. The sun, moon and stars are 
 
 Visitors from elsewhere see their own sky beside it, with their own time and weather, and the two meet in the middle of the name. Touch a number and both skies act it out: the letters fill like a thermometer, rain or snow falls, wind bends the letters, mist rises. Its line for the day appears too. Point at an hour to read it.
 
-Below the sky, every address has the same word in it, so that word stands in one column in the colors of the sky. A stamp with the city's skyline under its live sky turns the addresses into a postcard to write on and sign, which goes out through the visitor's own mail app.
+Below the sky, every address has the same word in it, so that word stands in one column in the colors of the sky. A stamp with the city's skyline under its live sky turns the addresses into a postcard to write on, sign and send. Its postmark lands once it is on its way.
 
 Built with React, TypeScript, Vite+ and plain CSS, and prerendered to static HTML.
 
@@ -36,13 +36,14 @@ vp run audit:browser
 vp run audit:performance
 ```
 
-The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `sideways`, `contacts`, `reading` or `moments`, as in `vp run audit:browser flows`. The contacts, and phones on their side, are also checked in WebKit, Safari's engine, which is behind the other browsers on an iPhone as well. It needs a graphics card, because the animated sky doesn't start without one.
+The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere: a made-up Formspree takes the postcards. Name a part to run only that one: `flows`, `sideways`, `contacts`, `reading` or `moments`, as in `vp run audit:browser flows`. The contacts, and phones on their side, are also checked in WebKit, Safari's engine, which is behind the other browsers on an iPhone as well. `vp run audit:browser contacts webkit` checks them in that one only, or in `chromium`. It needs a graphics card, because the animated sky doesn't start without one.
 
 Run the performance audit on its own. It measures the site without a graphics card, as PageSpeed Insights does; add `gpu` to measure the animated sky. Each device is measured twice, once with one sky and once with two. Reports and screenshots go to the ignored `artifacts` directory.
 
 ## Edit the site
 
 - Name, username, email, social links and location: `src/content/profile.ts`. Every address needs the username in it, because that is what lines them up.
+- Where postcards go: `postcardForm` in `src/content/profile.ts`. The email address they end up at is set in Formspree.
 - Fixed text: `src/content/copy.ts`
 - The words about the weather: `src/features/sky/describe.ts`
 - The four numbers, their units, and how strongly the sky acts them out: `src/features/sky/measures.ts`
@@ -77,6 +78,8 @@ The page covers the background of `<body>`, but browsers use that color around t
 
 Every line on the card is a multiple of `--rule`, the distance between the lines for the message, which is why the lines on both halves meet. A field that is being written in lights up its lines instead of getting a ring.
 
+`sendForm.ts` sends the postcard to [Formspree](https://formspree.io/), and only believes that it arrived if Formspree says so. Then the postmark lands. If not, the message stays on the card, and can go through the visitor's own mail app instead. The free plan passes on 50 a month and holds back the rest. The form has to work without a captcha, because that would be another page.
+
 The addresses arrive as one and are dealt out by scrolling, with a scroll-driven animation. Browsers without those show them in place.
 
 ## Privacy
@@ -88,7 +91,7 @@ There are no cookies or analytics. Two other services are asked without a prompt
 
 Neither gets a referrer or anything else about the visitor. The page works without them: one sky without GeoJS, and a clear one without Open-Meteo. The footer tells visitors about both.
 
-What someone writes on the postcard, and the name they sign it with, stay on the page until they press "Send by email", which hands both to their mail app. They are never stored, and gone when the tab closes.
+What someone writes on the postcard, their name and their email address stay on the page until they press "Send postcard". They then go to [Formspree](https://formspree.io/legal/privacy-policy/), which also sees the visitor's IP address, keeps the postcard, and passes it on by email. The footer says so next to the postcard. Name and address are optional, and the guessed city is never sent along. The page itself stores none of it, and it is gone when the tab closes.
 
 Open-Meteo's free service is for non-commercial sites, and its license requires the credit in the footer.
 

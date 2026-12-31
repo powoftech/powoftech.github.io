@@ -14,7 +14,7 @@ type PillProps = {
 export function Pill({ tone = "quiet", className = "", ...props }: PillProps) {
   const shared = { className: `pill ${className}`.trim(), "data-tone": tone }
   return props.href === undefined ? (
-    <button {...props} {...shared} type="button" />
+    <button type="button" {...props} {...shared} />
   ) : (
     <a {...props} {...shared} />
   )

@@ -131,6 +131,33 @@ export interface Site {
   close: () => Promise<void>
 }
 
+/** What Formspree makes of a postcard. "slow" is one it takes its time to accept. */
+export type Delivery = "sent" | "wrong address" | "refused" | "offline" | "slow"
+
+const deliveries = {
+  sent: { status: 200, json: { ok: true } },
+  "wrong address": {
+    status: 422,
+    json: { errors: [{ code: "TYPE_EMAIL", field: "email", message: "should be an email" }] },
+  },
+  refused: { status: 403, json: { error: "Not from here" } },
+} as const
+
+/** Answers for Formspree from now on, and returns the postcards it gets. */
+export async function fakeFormspree(context: BrowserContext, delivery: Delivery) {
+  const postcards: Record<string, string>[] = []
+  await context.route("https://formspree.io/**", async (route) => {
+    postcards.push(Object.fromEntries(new URLSearchParams(route.request().postData() ?? "")))
+    if (delivery === "offline") return route.abort()
+    if (delivery === "slow") await new Promise((resolve) => setTimeout(resolve, 1000))
+    return route.fulfill({
+      ...deliveries[delivery === "slow" ? "sent" : delivery],
+      headers: { "Access-Control-Allow-Origin": "*" },
+    })
+  })
+  return postcards
+}
+
 /** Answers for the location and weather services, which are never really asked. */
 export async function fakeServices(
   context: BrowserContext,
@@ -179,6 +206,8 @@ export async function openSite(
   const start = new Date(`2027-01-01T${time}:00+07:00`)
   await page.clock.install({ time: start })
   await fakeServices(context, world, () => start.getTime(), requests)
+  // No check may ever send a real postcard.
+  await fakeFormspree(context, "sent")
   await page.goto(siteUrl + hash, { waitUntil: "load" })
   return { page, errors, requests, close: () => context.close() }
 }

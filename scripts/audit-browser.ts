@@ -982,6 +982,11 @@ const eachWay = (moment: Moment, press?: string) =>
 /** Safari's engine, which is behind the other browsers on an iPhone as well. */
 const safari = await webkit.launch()
 
+/** Both, or the one that is named after the part: `vp run audit:browser contacts webkit`. */
+const engines = [browser, safari].filter(
+  (engine) => !process.argv[3] || process.argv[3] === engine.browserType().name(),
+)
+
 /** Run every part, or name one: `vp run audit:browser flows`. */
 const parts = {
   flows: [
@@ -1052,7 +1057,7 @@ const parts = {
       () => auditSideways(safari, screen, visitor),
     ]),
   ),
-  contacts: [browser, safari].flatMap((engine) => contactAudits(engine, [...screens, ...sideways])),
+  contacts: engines.flatMap((engine) => contactAudits(engine, [...screens, ...sideways])),
   moments: widths.flatMap((width) =>
     schemes.flatMap((scheme) => moments.map((moment) => () => auditMoment(width, scheme, moment))),
   ),

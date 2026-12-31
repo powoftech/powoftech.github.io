@@ -4,6 +4,7 @@ import type { CSSProperties } from "react"
 import { copy } from "../../content/copy"
 import { profile, socialLinks } from "../../content/profile"
 import { useGlide } from "../../lib/useGlide"
+import { useSendForm } from "../../lib/useSendForm"
 import { Pill } from "../atoms/Pill"
 import { Postmark } from "../atoms/Postmark"
 import { SkyStamp } from "../atoms/SkyStamp"
@@ -34,6 +35,7 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
   const section = useRef<HTMLElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const glide = useGlide(section)
+  const { status, send, startOver } = useSendForm(profile.postcardForm)
   const isPostcard = view === "postcard"
   const stamp = <SkyStamp glide="stamp" />
 
@@ -57,7 +59,12 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
             <span className="postcard__paper" />
             {opened && (
               <>
-                <PostcardMessage city={visitorCity} />
+                <PostcardMessage
+                  city={visitorCity}
+                  onSend={send}
+                  onStartOver={startOver}
+                  status={status}
+                />
                 <p className="postcard__to">
                   {copy.postcard.to} <strong>{profile.name}</strong>
                 </p>
@@ -65,7 +72,9 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
             )}
             <span className="postcard__corner">
               {isPostcard && stamp}
-              {opened && today && <Postmark city={city} country={country} date={today} />}
+              {status === "sent" && today && (
+                <Postmark city={city} country={country} date={today} />
+              )}
             </span>
           </div>
           <ul className="contacts__lines">

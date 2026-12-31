@@ -1,7 +1,7 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test"
 
 import { profile, socialLinks } from "../../src/content/profile.ts"
-import { openSite } from "./browser.ts"
+import { fakeFormspree, openSite } from "./browser.ts"
 import type { Moment, Site } from "./browser.ts"
 import { auditAccessibility, check } from "./report.ts"
 
@@ -17,7 +17,11 @@ const nameOf = (browser: Browser) => browser.browserType().name()
 const swap = (page: Page) => page.locator(".contacts__swap")
 const message = (page: Page) => page.getByRole("textbox", { name: "Your message" })
 const signature = (page: Page) => page.getByRole("textbox", { name: "From" })
-const send = (page: Page) => page.getByRole("link", { name: "Send by email" })
+const replyTo = (page: Page) => page.getByRole("textbox", { name: "Reply to" })
+/** Whatever it says at the moment. */
+const send = (page: Page) => page.locator(".postcard-message__send")
+/** What became of the card. */
+const note = (page: Page) => page.locator(".postcard-message__note > *")
 
 /** Waits until nothing in the section moves by itself. What follows the scrolling doesn't count. */
 const settle = (page: Page) =>
@@ -116,10 +120,11 @@ const measure = (page: Page) =>
       card: one(".postcard"),
       written: one(".postcard-message__text"),
       from: one(".postcard-message__from"),
+      reply: one(".postcard-message__reply"),
       to: one(".postcard__to"),
       toWords: one(".postcard__to strong"),
       send: one(".postcard-message__send"),
-      postmark: all(".postmark circle")[0]!,
+      postmark: all(".postmark circle")[0],
       waves: all(".postmark path[d*=q]"),
       margins,
       hidden: writing ? writing.scrollHeight - writing.clientHeight : 0,
@@ -166,6 +171,8 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
     `${open.name.opacity} at ${open.name.top}px`,
   )
   check(`there are ${count} addresses, ${label}`, open.links.length === count)
+  const formspree = page.getByRole("link", { name: "Formspree" })
+  check(`Formspree is no concern yet, ${label}`, !(await formspree.isVisible()))
   check(`they have arrived, ${label}`, open.faint === 0, `${open.faint} still faint`)
   const steps = open.words.slice(1).map((word, index) => word.top - open.words[index]!.top)
   check(
@@ -223,7 +230,8 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
       : [
           ...text,
           { ...rest.written, bottom: rest.from.top },
-          rest.from,
+          { ...rest.from, bottom: rest.reply.top },
+          rest.reply,
           rest.stamp,
           rest.toWords,
           rest.send,
@@ -245,7 +253,7 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
       )
       check(
         `everything is on the card, ${label}`,
-        [...text, rest.written, rest.from, rest.stamp, rest.to, rest.postmark].every((box) =>
+        [...text, rest.written, rest.from, rest.reply, rest.stamp, rest.to].every((box) =>
           within(box, rest.card),
         ),
       )
@@ -254,13 +262,8 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
         rest.send.top >= rest.card.bottom + 8 && Math.abs(rest.send.right - rest.card.right) < 0.5,
         round(rest.send),
       )
-      check(
-        `the waves end on the stamp, ${label}`,
-        rest.waves.every(
-          ({ left, right }) => left < rest.stamp.left + 4 && right < rest.stamp.right - 4,
-        ),
-        rest.waves.map(round).join(" "),
-      )
+      check(`the stamp is clean until it is sent, ${label}`, !rest.postmark)
+      check(`the footer says who sends it, ${label}`, await formspree.isVisible())
       const inside = { ...rest.to, top: rest.to.bottom, bottom: rest.card.bottom }
       check(
         `the addresses keep to their lines, ${label}`,
@@ -271,15 +274,11 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
       if (beside) {
         check(
           `the lines on both halves meet, ${label}`,
-          Math.abs(rest.from.bottom - links.at(-1)!.bottom) < 0.5,
-          `${rest.from.bottom} and ${links.at(-1)!.bottom}`,
+          Math.abs(rest.from.bottom - links.at(-2)!.bottom) < 0.5 &&
+            Math.abs(rest.reply.bottom - links.at(-1)!.bottom) < 0.5,
+          `${rest.reply.bottom} and ${links.at(-1)!.bottom}`,
         )
       }
-      check(
-        `the postmark covers no words, ${label}`,
-        ![rest.from, rest.toWords, ...text].some((box) => overlap(rest.postmark, box)),
-        round(rest.postmark),
-      )
       check(
         `there is room to write, ${label}`,
         rest.written.width >= 250 && rest.written.height >= 90,
@@ -293,68 +292,88 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
           `${rest.swap.top - open.swap.top}px`,
         )
       }
-      // The longest message, and the button that appears once it is sent.
+      // The longest message, and what is said about it.
       await message(page).fill("Xin chào! ".repeat(40).slice(0, 280))
-      await page.evaluate(() =>
-        document.addEventListener("click", (event) => event.preventDefault(), { once: true }),
-      )
-      await send(page).click()
-      const copyMessage = page.getByRole("button", { name: "No mail app? Copy message" })
-      await copyMessage.waitFor()
-      await settle(page)
-      await page.waitForTimeout(500)
-      const [late, card] = await Promise.all([copyMessage.boundingBox(), measure(page)])
-      const box = {
-        ...late!,
-        left: late!.x,
-        top: late!.y,
-        right: late!.x + late!.width,
-        bottom: late!.y + late!.height,
-      }
-      check(
-        `copying the message fits as well, ${label}`,
-        box.left >= card.card.left &&
-          box.right <= card.card.right &&
-          !anyOverlap([box, card.send, card.swap, card.card, card.footer]),
-        `${round(box)} beside ${round(card.swap)}`,
-      )
-      check(`it appears on the screen, ${label}`, within(box, screen), round(box))
-      // Three buttons need more room side by side than narrow phones have.
-      const inRow = beside && width >= 724
-      check(
-        `it stands apart from sending, ${label}`,
-        inRow
-          ? box.right < card.swap.left && Math.abs(box.top - card.send.top) < 0.5
-          : box.top >= card.send.bottom && (beside || box.bottom <= card.swap.top),
-        round(box),
-      )
-      if (beside) {
-        const wordsStart = await copyMessage.evaluate((button) => {
-          const range = document.createRange()
-          range.selectNodeContents(button)
-          return range.getBoundingClientRect().left
-        })
+      for (const delivery of ["refused", "sent"] as const) {
+        await fakeFormspree(page.context(), delivery)
+        await send(page).click()
+        await note(page)
+          .filter({ hasText: delivery === "sent" ? "Sent to" : "Not sent." })
+          .waitFor()
+        await page.mouse.move(1, 1)
+        await settle(page)
+        await comeToRest(page)
+        const [bounds, card] = await Promise.all([note(page).boundingBox(), measure(page)])
+        const { x, y, width: noteWidth, height: noteHeight } = bounds!
+        const box = { left: x, top: y, right: x + noteWidth, bottom: y + noteHeight }
+        const now = `${delivery} ${label}`
         check(
-          `it lines up with the card, and its words with the writing, ${label}`,
-          Math.abs(box.left - card.card.left) < 0.5 && Math.abs(wordsStart - card.from.left) < 0.5,
-          `${box.left} and ${wordsStart}, not ${card.card.left} and ${card.from.left}`,
+          `what became of it fits as well, ${now}`,
+          box.left >= card.card.left &&
+            box.right <= card.card.right &&
+            !anyOverlap([box, card.send, card.swap, card.card, card.footer]),
+          `${round(box)} beside ${round(card.swap)}`,
         )
-      }
-      check(
-        `the button doesn't make way for it, ${label}`,
-        !beside || Math.abs(card.swap.left - rest.swap.left) < 0.5,
-        `${card.swap.left - rest.swap.left}px`,
-      )
-      check(
-        `the words on buttons still have room around them, ${label}`,
-        Math.min(...card.margins) >= 14,
-        card.margins.map(Math.round).join(),
-      )
-      if (beside && height >= 680) {
+        check(`it appears on the screen, ${now}`, within(box, screen), round(box))
+        // The three need more room side by side than narrow phones have.
+        const inRow = beside && width >= 724
+        const middle = (part: Box) => (part.top + part.bottom) / 2
         check(
-          `the longest message shows whole, ${label}`,
-          card.hidden <= 0,
-          `${card.hidden}px don't`,
+          `it stands apart from sending, ${now}`,
+          inRow
+            ? box.right < card.swap.left && Math.abs(middle(box) - middle(card.send)) < 1
+            : box.top >= card.send.bottom && (beside || box.bottom <= card.swap.top),
+          round(box),
+        )
+        if (beside) {
+          const wordsStart = await note(page).evaluate((words) => {
+            const range = document.createRange()
+            range.selectNodeContents(words)
+            return range.getBoundingClientRect().left
+          })
+          check(
+            `it lines up with the card, and its words with the writing, ${now}`,
+            Math.abs(box.left - card.card.left) < 0.5 &&
+              Math.abs(wordsStart - card.from.left) < 0.5,
+            `${box.left} and ${wordsStart}, not ${card.card.left} and ${card.from.left}`,
+          )
+          check(
+            `the buttons don't make way for it, ${now}`,
+            Math.abs(card.swap.left - rest.swap.left) < 0.5 &&
+              Math.abs(card.send.left - rest.send.left) < 0.5,
+            `${card.swap.left - rest.swap.left}px, ${card.send.left - rest.send.left}px`,
+          )
+        }
+        check(
+          `the words on buttons still have room around them, ${now}`,
+          Math.min(...card.margins) >= 14,
+          card.margins.map(Math.round).join(),
+        )
+        if (beside && height >= 680) {
+          check(
+            `the longest message shows whole, ${now}`,
+            card.hidden <= 0,
+            `${card.hidden}px don't`,
+          )
+        }
+        if (delivery !== "sent") {
+          check(`no postmark on a card that wasn't sent, ${label}`, !card.postmark)
+          continue
+        }
+        const postmark = card.postmark!
+        check(`the postmark is on the card, ${label}`, within(postmark, card.card), round(postmark))
+        check(
+          `it covers no words, ${label}`,
+          ![card.reply, card.toWords, ...card.text].some((box) => overlap(postmark, box)),
+          round(postmark),
+        )
+        check(
+          `its waves end on the stamp, ${label}`,
+          card.waves.length > 0 &&
+            card.waves.every(
+              ({ left, right }) => left < card.stamp.left + 4 && right < card.stamp.right - 4,
+            ),
+          card.waves.map(round).join(" "),
         )
       }
     }
@@ -442,6 +461,7 @@ async function auditSwap(browser: Browser) {
   await settle(page)
   await message(page).fill("Still here")
   await signature(page).fill("Mai")
+  await replyTo(page).fill("mai@example.com")
   await swap(page).click()
   await settle(page)
   check(`the card is out of reach again, ${label}`, (await message(page).count()) === 0)
@@ -450,7 +470,8 @@ async function auditSwap(browser: Browser) {
   check(
     `the message is kept, ${label}`,
     (await message(page).inputValue()) === "Still here" &&
-      (await signature(page).inputValue()) === "Mai",
+      (await signature(page).inputValue()) === "Mai" &&
+      (await replyTo(page).inputValue()) === "mai@example.com",
   )
   const same = await Promise.all(
     links.map((link, index) =>
@@ -462,6 +483,16 @@ async function auditSwap(browser: Browser) {
   )
   check(`they are the same links throughout, ${label}`, same.every(Boolean))
   await auditAccessibility(page, `on the postcard, ${label}`)
+  await send(page).click()
+  await note(page).getByText("Sent to").waitFor()
+  await swap(page).click()
+  await settle(page)
+  await swap(page).click()
+  await settle(page)
+  check(
+    `a sent card is still sent after that, ${label}`,
+    (await page.locator(".postmark").isVisible()) && (await note(page).isVisible()),
+  )
   await close()
 
   const still = await openThere(browser, { reducedMotion: "reduce" })
@@ -473,16 +504,23 @@ async function auditSwap(browser: Browser) {
   await swap(still.page).click()
   check(`and nothing moves in the swap, ${label}`, (await moving()) === 0)
   check(`yet the postcard is there, ${label}`, await message(still.page).isVisible())
+  await message(still.page).fill("Hello")
+  await send(still.page).click()
+  await still.page.locator(".postmark").waitFor()
+  check(`nor does the postmark, ${label}`, (await moving()) === 0)
   await still.close()
 }
 
-/** What is written goes into the mail, and nowhere else. */
+/** What is written goes to Formspree once someone sends it, or into the mail, and nowhere else. */
 async function auditMessage(browser: Browser) {
   const label = nameOf(browser)
-  const { page, requests, close } = await openThere(browser, {
+  const { page, errors, requests, close } = await openThere(browser, {
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   })
+  const context = page.context()
+  const focused = () => page.evaluate(() => document.activeElement!.className)
+  const postmark = page.locator(".postmark")
   await swap(page).tap()
   await settle(page)
   check(
@@ -494,61 +532,136 @@ async function auditMessage(browser: Browser) {
     await page.evaluate(() => document.activeElement?.tagName !== "TEXTAREA"),
   )
   const asked = requests.length
-  let sentAnything = 0
-  page.on("request", () => sentAnything++)
+  let left = 0
+  page.on("request", () => left++)
+
+  let postcards = await fakeFormspree(context, "slow")
+  await send(page).tap()
+  check(
+    `an empty card can't be sent, ${label}`,
+    (await focused()) === "postcard-message__text" && postcards.length === 0,
+    await focused(),
+  )
   const written = "Chào Phượng!\n100% sunny & 1+1=2 🌤️"
   await message(page).fill(written)
-  const read = async () => {
-    const url = new URL((await send(page).getAttribute("href"))!)
-    return {
+  await signature(page).fill(" Mai & Tí ")
+  await replyTo(page).fill("mai")
+  await send(page).tap()
+  check(
+    `nor one with half an address, ${label}`,
+    (await focused()) === "postcard-message__input" && postcards.length === 0,
+    await focused(),
+  )
+  await replyTo(page).fill("mai@example.com")
+  check(
+    `nothing leaves the page before that, ${label}`,
+    left === 0 && requests.length === asked,
+    `${left} requests`,
+  )
+
+  await send(page).tap()
+  await send(page).getByText("Sending…").waitFor()
+  check(
+    `the keyboard makes way, ${label}`,
+    (await focused()).includes("postcard-message__send"),
+    await focused(),
+  )
+  check(
+    `the card can't be changed on its way, ${label}`,
+    (await page.locator(".contacts :is(textarea, input):read-only").count()) === 3,
+  )
+  check(`and has no postmark yet, ${label}`, (await postmark.count()) === 0)
+  await send(page).tap()
+  await page.getByRole("status").getByText("Sent to Phuong Dang.").waitFor()
+  check(`the postmark says it was sent, ${label}`, await postmark.isVisible())
+  const expected = {
+    message: written,
+    subject: "A postcard from Mai & Tí",
+    name: "Mai & Tí",
+    email: "mai@example.com",
+  }
+  check(
+    `it is sent once, with everything on it, ${label}`,
+    postcards.length === 1 &&
+      Object.entries(expected).every(([name, value]) => postcards[0]![name] === value) &&
+      Object.keys(postcards[0]!).length === 4,
+    JSON.stringify(postcards),
+  )
+  check(`and with nothing else, ${label}`, left === 1, `${left} requests`)
+  await settle(page)
+  await auditAccessibility(page, `on a sent postcard, ${label}`)
+
+  await send(page).tap()
+  check(
+    `another card is empty, but signed, ${label}`,
+    (await message(page).inputValue()) === "" &&
+      (await signature(page).inputValue()) === " Mai & Tí " &&
+      (await replyTo(page).inputValue()) === "mai@example.com" &&
+      (await postmark.count()) === 0,
+  )
+  check(
+    `and ready to write on, ${label}`,
+    (await focused()) === "postcard-message__text" && postcards.length === 1,
+    await focused(),
+  )
+
+  await message(page).fill(written)
+  for (const delivery of ["refused", "offline"] as const) {
+    postcards = await fakeFormspree(context, delivery)
+    await send(page).tap()
+    const byEmail = page.getByRole("status").getByRole("link", { name: "Send by email" })
+    await byEmail.waitFor()
+    await send(page).getByText("Try again").waitFor()
+    check(
+      `the message is safe if it can't be sent, ${delivery} ${label}`,
+      (await message(page).inputValue()) === written &&
+        (await message(page).isEditable()) &&
+        (await postmark.count()) === 0 &&
+        postcards.length === 1,
+    )
+    const url = new URL((await byEmail.getAttribute("href"))!)
+    const mail = {
       to: `${url.protocol}${url.pathname}`,
       subject: url.searchParams.get("subject"),
       body: url.searchParams.get("body"),
     }
+    check(
+      `and can go by email, ${delivery} ${label}`,
+      mail.to === `mailto:${email}` &&
+        mail.subject === "A postcard from Mai & Tí" &&
+        mail.body === `${written}\n\nMai & Tí`.replaceAll("\n", "\r\n"),
+      JSON.stringify(mail),
+    )
   }
-  const mail = await read()
-  check(
-    `the mail carries the message, ${label}`,
-    mail.to === `mailto:${email}` &&
-      mail.subject === "A postcard from your website" &&
-      mail.body === written.replace("\n", "\r\n"),
-    JSON.stringify(mail),
-  )
-  await signature(page).fill(" Mai & Tí ")
-  const signed = await read()
-  check(
-    `a name signs it, ${label}`,
-    signed.subject === "A postcard from Mai & Tí" &&
-      signed.body === `${written}\n\nMai & Tí`.replaceAll("\n", "\r\n"),
-    JSON.stringify(signed),
-  )
-  const copyMessage = page.getByRole("button", { name: "No mail app? Copy message" })
-  check(`copying isn't offered yet, ${label}`, (await copyMessage.count()) === 0)
-  await page.evaluate(() =>
-    document.addEventListener("click", (event) => event.preventDefault(), { once: true }),
-  )
+  await settle(page)
+  await auditAccessibility(page, `on a postcard that can't be sent, ${label}`)
+
+  await fakeFormspree(context, "wrong address")
   await send(page).tap()
-  await copyMessage.waitFor()
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => void Object.assign(window, { copied: text }),
-      },
-    })
-  })
-  await copyMessage.tap()
-  await page.getByRole("status").getByText("Message copied.").waitFor()
+  await page.getByRole("status").getByText("Check your email address.").waitFor()
   check(
-    `it is after sending, ${label}`,
-    (await page.evaluate(() => (window as { copied?: string }).copied)) ===
-      `${written}\n\nMai & Tí`,
+    `a refused address can be corrected at once, ${label}`,
+    await page
+      .locator(".postcard-message__reply:focus-within")
+      .waitFor()
+      .then(
+        () => true,
+        () => false,
+      ),
   )
+
+  postcards = await fakeFormspree(context, "sent")
+  await signature(page).fill("")
+  await replyTo(page).fill("")
+  await send(page).tap()
+  await postmark.waitFor()
   check(
-    `nothing left the page, ${label}`,
-    sentAnything === 0 && requests.length === asked,
-    `${sentAnything} requests`,
+    `the name and address can stay empty, ${label}`,
+    JSON.stringify(postcards) ===
+      JSON.stringify([{ message: written, subject: "A postcard from your website" }]),
+    JSON.stringify(postcards),
   )
+  check(`no errors while sending, ${label}`, errors.length === 0, errors.join("; "))
 
   await page.reload()
   await page.locator(".sheet-handle").waitFor()
@@ -556,7 +669,10 @@ async function auditMessage(browser: Browser) {
   await settle(page)
   check(
     `and nothing was kept, ${label}`,
-    (await message(page).inputValue()) + (await signature(page).inputValue()) === "",
+    (await message(page).inputValue()) +
+      (await signature(page).inputValue()) +
+      (await replyTo(page).inputValue()) ===
+      "",
   )
   const room = page.locator(".postcard-message__room")
   await message(page).fill("a".repeat(239))
@@ -596,7 +712,7 @@ async function auditReach(browser: Browser) {
   /** What is written on has ruled lines instead of a ring, which light up. */
   const lines = () =>
     page.evaluate(() =>
-      [".postcard-message__text", ".postcard-message__from"]
+      [".postcard-message__text", ".postcard-message__from", ".postcard-message__reply"]
         .map((field) => getComputedStyle(document.querySelector(field)!))
         .map(({ backgroundImage, borderBottomColor }) => `${backgroundImage}${borderBottomColor}`),
     )
@@ -650,10 +766,10 @@ async function auditReach(browser: Browser) {
       .locator("a, button, textarea, input")
       .filter({ visible: true })
     const total = await stops.count()
-    // Five addresses with a copy button and the swap, or with the message, a name and the buttons.
+    // Five addresses with a copy button and the swap, or with the three fields and the buttons.
     check(
       `the right things can be reached, ${view} ${label}`,
-      total === count + (view === "addresses" ? 2 : 4),
+      total === count + (view === "addresses" ? 2 : 5),
       String(total),
     )
     for (let index = 0; index < total; index++) {

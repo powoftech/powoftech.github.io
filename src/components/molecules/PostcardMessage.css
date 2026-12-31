@@ -5,10 +5,12 @@
 
 /* At least 16px, or iPhones zoom in on it. */
 .postcard-message__text,
-.postcard-message__name {
+.postcard-message__input {
   background: none;
   border: 0;
   border-radius: 0;
+  /* Firefox puts a red glow around what is still missing. Every browser also says so in words. */
+  box-shadow: none;
   caret-color: var(--accent);
   color: var(--label);
   font: inherit;
@@ -31,12 +33,12 @@
 }
 
 .postcard-message__text::placeholder,
-.postcard-message__name::placeholder {
+.postcard-message__input::placeholder {
   color: var(--label-secondary);
   opacity: 1;
 }
 
-.postcard-message__from {
+.postcard-message__field {
   align-items: end;
   border-bottom: 1px solid var(--rule-color);
   color: var(--label-secondary);
@@ -46,10 +48,11 @@
   letter-spacing: -0.01em;
   line-height: 1.4;
   padding-bottom: var(--drop);
+  white-space: nowrap;
 }
 
 /* All of the line can be pressed. */
-.postcard-message__name {
+.postcard-message__input {
   flex: 1;
   line-height: inherit;
   margin-bottom: calc(var(--drop) * -1);
@@ -57,7 +60,7 @@
 }
 
 /* What is being written on lights up. A ring would press against everything else on the card. */
-.postcard-message__from:focus-within {
+.postcard-message__field:focus-within {
   --rule-color: var(--accent);
 }
 
@@ -85,12 +88,34 @@
   display: none;
 }
 
-.postcard-message__help {
+.postcard-message__note {
+  align-items: center;
+  display: flex;
+  font-size: 0.9375rem;
+}
+
+.postcard-message__note > * {
   transition: opacity 300ms;
 
   @starting-style {
     opacity: 0;
   }
+}
+
+.postcard-message__note p {
+  align-items: center;
+  display: flex;
+  font-weight: 550;
+  gap: 0.4rem;
+}
+
+.postcard-message__note svg {
+  color: var(--accent);
+}
+
+.postcard-message__why {
+  color: var(--label-secondary);
+  font-weight: 450;
 }
 
 .postcard-message__room {

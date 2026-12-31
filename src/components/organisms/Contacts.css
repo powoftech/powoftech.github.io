@@ -34,15 +34,17 @@
   --drop: 0.125rem;
   --card-line: calc(var(--rule) * 1.5);
   --card-lines: calc(var(--count) * var(--card-line));
-  /* From three to five of them, so that small phones show the button under the card as well. */
+  /* Above the first of them. */
+  --card-head: var(--card-pad);
+  /* From three to five of them, so that most phones show the button under the card as well. */
   --card-writing: clamp(
     3 * var(--rule),
-    round(down, 100svh - 33.75rem, var(--rule)),
+    round(down, 100svh - 36.5625rem, var(--rule)),
     5 * var(--rule)
   );
   --stamp: clamp(3.75rem, 18cqi, 4.5rem);
   /* The end of the half with the message, and the stamp with a line to say who it is for. */
-  --card-fold: calc(var(--card-pad) + var(--card-writing) + var(--card-line) + 1rem);
+  --card-fold: calc(var(--card-head) + var(--card-writing) + 2 * var(--card-line) + 1rem);
   --card-height: calc(
     var(--card-fold) + var(--stamp) + 0.5rem + var(--card-lines) + var(--card-end)
   );
@@ -184,7 +186,10 @@
 }
 
 .contacts[data-view="addresses"] .postcard {
-  inset: calc(50% - (var(--card-height) + var(--card-below)) / 2) 0 auto;
+  --card-whole: calc(var(--card-height) + var(--card-below));
+
+  /* In the middle, but on a small phone it would then reach past the footer, and make the page longer. */
+  inset: min(50% - var(--card-whole) / 2, 100% + 4rem - var(--card-whole)) 0 auto;
   /* Even unseen, it would cover the handle on a small screen. */
   pointer-events: none;
   position: absolute;
@@ -225,12 +230,16 @@
 .postcard-message__text {
   height: var(--card-writing);
   /* Its last line, and with it all others, ends up where it belongs. */
-  top: calc(var(--card-pad) + var(--drop));
+  top: calc(var(--card-head) + var(--drop));
 }
 
-.postcard-message__from {
+.postcard-message__field {
   height: var(--card-line);
-  top: calc(var(--card-pad) + var(--card-writing));
+  top: calc(var(--card-head) + var(--card-writing));
+}
+
+.postcard-message__reply {
+  margin-top: var(--card-line);
 }
 
 .postcard-message__actions {
@@ -247,23 +256,27 @@
   flex: 1;
 }
 
-/* Under the button that may not have worked. */
-.postcard-message > .postcard-message__help {
-  display: flex;
+/* Under the button, which says what became of it. */
+.postcard-message > .postcard-message__note {
+  height: var(--control);
   justify-content: center;
   left: 0;
-  min-height: var(--control);
   scroll-margin-bottom: 0.5rem;
   top: calc(100% + 1rem + var(--control));
   width: 100%;
 }
 
 /* Out of sight it would still make the page longer. */
-.contacts[data-view="addresses"] .postcard-message__help {
-  display: none;
+.contacts[data-view="addresses"] .postcard-message__note,
+.postcard-message[data-status="writing"] .postcard-message__note {
+  height: 0;
+  overflow: hidden;
+  top: 0;
 }
 
-.contacts[data-view="postcard"] .contacts__stack:has(.postcard-message__help) {
+/* As soon as the card is on its way, so that nothing moves once it has arrived. */
+.contacts[data-view="postcard"]
+  .contacts__stack:has(.postcard-message:not([data-status="writing"])) {
   --card-below: calc(1rem + 2 * var(--control));
 }
 
@@ -306,9 +319,25 @@
   transform-origin: 100% 50%;
   transition:
     opacity 150ms 650ms,
-    scale 250ms 650ms cubic-bezier(0.3, 1.5, 0.6, 1),
+    scale 250ms 650ms var(--landing),
     visibility 150ms 650ms;
   width: 10.5em;
+
+  --landing: cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+/* It comes down once the card has been sent. After that, only the swap moves it. */
+@media (prefers-reduced-motion: no-preference) {
+  .postcard__corner .postmark {
+    animation: postmark-landing 300ms var(--landing);
+  }
+}
+
+@keyframes postmark-landing {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
 }
 
 .contacts[data-view="addresses"]
@@ -330,12 +359,8 @@
 
 /* The first time, these are new to the page, and this is what they come from. */
 @starting-style {
-  .contacts[data-view="postcard"] :is(.postcard-message, .postcard__to, .postmark) {
+  .contacts[data-view="postcard"] :is(.postcard-message, .postcard__to) {
     opacity: 0;
-  }
-
-  .contacts[data-view="postcard"] .postmark {
-    scale: 1.7;
   }
 }
 
@@ -348,11 +373,14 @@
     --card-pad: 1.5rem;
     --card-type: min(1.3125rem, calc((50cqi - 2 * var(--card-pad)) / 13.2));
     --card-end: 1.25rem;
-    --card-corner: calc(var(--rule) * 2.5);
-    --stamp: calc(var(--card-corner) - 0.75rem);
-    --card-writing: calc(var(--card-corner) + var(--card-lines));
+    /* Whole lines, or the ones to write on wouldn't end where the others do. */
+    --card-corner: calc(var(--rule) * 3);
+    --stamp: calc(var(--rule) * 2.5 - 0.75rem);
+    --card-writing: calc(var(--card-corner) + var(--card-lines) - var(--card-line));
     --card-fold: var(--card-pad);
-    --card-height: calc(var(--card-pad) + var(--card-writing) + var(--card-line) + var(--card-end));
+    --card-height: calc(
+      var(--card-head) + var(--card-writing) + 2 * var(--card-line) + var(--card-end)
+    );
     --card-below: 0px;
     --copy: 6rem;
     --copy-gap: 0.875rem;
@@ -388,16 +416,22 @@
   }
 
   /* Under the writing: it starts where the card does, and its words where the message does. */
-  .postcard-message > .postcard-message__help {
+  .postcard-message > .postcard-message__note {
     top: calc(100% + 1rem);
     width: auto;
   }
 
-  .postcard-message__help .pill {
+  .postcard-message > .postcard-message__note > * {
     padding-inline-start: var(--card-pad);
   }
 
-  .contacts[data-view="postcard"] .contacts__stack:has(.postcard-message__help) {
+  /* All of its words are about as long, so that it doesn't change its size. */
+  .postcard-message__send {
+    min-width: 8.75rem;
+  }
+
+  .contacts[data-view="postcard"]
+    .contacts__stack:has(.postcard-message:not([data-status="writing"])) {
     --card-below: 0px;
   }
 }
@@ -409,8 +443,8 @@
 @media (width >= 45.25rem) and (height >= 42.5rem) {
   .contacts__stack {
     --rule: 2rem;
-    --card-corner: calc(var(--rule) * 3.5);
-    --stamp: calc(var(--card-corner) - 1rem);
+    --card-corner: calc(var(--rule) * 4);
+    --stamp: calc(var(--rule) * 3.5 - 1rem);
 
     grid-template-rows: minmax(var(--card-height), auto) auto;
   }
@@ -425,6 +459,8 @@
     --card-pad: 1rem;
     --card-end: 0.75rem;
     --card-corner: 1.25rem;
+    --card-head: calc(var(--card-pad) + var(--card-corner));
+    --card-writing: calc(var(--card-lines) - var(--card-line));
     --stamp: min(calc(var(--card-corner) + var(--card-line) - 0.5rem), 9.5cqi);
     /* Both buttons are in a column of their own, which is as wide as the longer one. */
     --copy: 0px;
@@ -456,11 +492,13 @@
 
 /* Too narrow for three buttons side by side. */
 @media (35rem <= width < 45.25rem) and (height <= 30rem) {
-  .postcard-message > .postcard-message__help {
+  .postcard-message > .postcard-message__note {
     top: calc(100% + 1rem + var(--control));
   }
 
-  .contacts[data-view="postcard"] .contacts__stack:has(.postcard-message__help) .contacts__swap {
+  .contacts[data-view="postcard"]
+    .contacts__stack:has(.postcard-message:not([data-status="writing"]))
+    .contacts__swap {
     margin-bottom: var(--control);
   }
 }

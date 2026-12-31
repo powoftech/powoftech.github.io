@@ -5,6 +5,8 @@ export const profile = {
   name: "Phuong Dang",
   username,
   email: `phuong@${username}.me`,
+  /** Where postcards go. It passes them on to the email address set there, and is no secret. */
+  postcardForm: "https://formspree.io/f/mvkryrna",
   location: {
     city: "Ho Chi Minh City",
     country: "Vietnam",
