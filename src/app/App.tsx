@@ -1,23 +1,31 @@
-import { SiteFooter } from "../components/layout/SiteFooter"
-import { SiteHeader } from "../components/layout/SiteHeader"
-import { usePreferences } from "../features/preferences/PreferenceContext"
-import { Connect } from "../sections/Connect"
-import { Introduction } from "../sections/Introduction"
+import { useRef } from "react"
+
+import { ContactList } from "../components/organisms/ContactList"
+import { SiteFooter } from "../components/organisms/SiteFooter"
+import { SkyHero } from "../components/organisms/SkyHero"
+import { TopBar } from "../components/organisms/TopBar"
+
+import "./App.css"
 
 export function App() {
-  const { messages } = usePreferences()
+  const title = useRef<HTMLHeadingElement>(null)
+  const sheetEdge = useRef<HTMLSpanElement>(null)
 
   return (
     <>
-      <a className="skip-link" href="#main-content">
-        {messages.a11y.skip}
-      </a>
-      <SiteHeader />
-      <main id="main-content" tabIndex={-1}>
-        <Introduction />
-        <Connect />
+      <TopBar sheetEdge={sheetEdge} title={title} />
+      <main id="top">
+        <SkyHero titleRef={title} />
+        <div className="sheet">
+          <span className="sheet__edge" ref={sheetEdge} />
+          <div className="column">
+            <ContactList />
+          </div>
+        </div>
       </main>
-      <SiteFooter />
+      <div className="column">
+        <SiteFooter />
+      </div>
     </>
   )
 }

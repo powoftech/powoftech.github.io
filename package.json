@@ -5,17 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "tsc -b && vp build",
+    "build": "tsc -b && vp build && vp build --ssr src/entry-server.tsx --outDir dist-ssr && vpx ./scripts/prerender.ts",
     "lint": "vp lint",
     "preview": "vp preview",
     "prepare": "vp config",
     "audit:browser": "vpx ./scripts/audit-browser.ts",
-    "audit:performance": "vpx ./scripts/audit-performance.ts"
+    "audit:performance": "vpx ./scripts/audit-performance.ts",
+    "og-image": "vpx ./scripts/render-og-image.ts"
   },
   "dependencies": {
-    "@tabler/icons-react": "^3.64.0",
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fortawesome/free-brands-svg-icons": "^7.3.1",
+    "@fortawesome/free-regular-svg-icons": "^7.3.1",
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "suncalc": "^2.1.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

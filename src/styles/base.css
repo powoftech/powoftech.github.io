@@ -1,0 +1,106 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  background: var(--sky-zenith);
+  color: var(--label);
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  font-synthesis: none;
+  line-height: 1.45;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  transition:
+    --sky-zenith 900ms ease-out,
+    --sky-middle 900ms ease-out,
+    --sky-horizon 900ms ease-out,
+    --sheet 900ms ease-out,
+    --label 900ms ease-out,
+    --label-secondary 900ms ease-out,
+    --accent 900ms ease-out,
+    --separator 900ms ease-out,
+    --fill 900ms ease-out,
+    --fill-pressed 900ms ease-out;
+}
+
+/* While a hand is on the sun, the sky follows it exactly. */
+:root[data-scrubbing] {
+  transition: none;
+}
+
+body {
+  background: var(--sheet);
+  margin: 0;
+  min-width: 20rem;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+a,
+button,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.visually-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  :root {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

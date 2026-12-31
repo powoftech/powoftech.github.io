@@ -1,0 +1,23 @@
+.copy-button {
+  align-items: center;
+  background: var(--fill);
+  border-radius: 999px;
+  color: var(--accent);
+  display: inline-flex;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  gap: 0.4rem;
+  justify-content: center;
+  min-height: var(--control);
+  padding-inline: 0.9rem 1.05rem;
+  transition: background-color 200ms;
+  white-space: nowrap;
+}
+
+.copy-button:hover {
+  background: var(--fill-pressed);
+}
+
+.copy-button:active {
+  opacity: 0.7;
+}

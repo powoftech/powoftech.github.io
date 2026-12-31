@@ -1,0 +1,34 @@
+/*
+ * The regular Liquid Glass look, for controls that float over the sky or the sheet.
+ * Callers set --glass-ink (text) and --glass-shade (its opposite, so the tint adds contrast),
+ * and may raise --glass-strength where text could end up over the opposite tone.
+ */
+.glass {
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  background: color-mix(in srgb, var(--glass-shade) var(--glass-strength, 30%), transparent);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff4d,
+    inset 0 1px 0.5px #ffffff66,
+    0 6px 24px #0000001f;
+  color: var(--glass-ink);
+  transition:
+    background-color 300ms,
+    color 300ms;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--glass-shade);
+    box-shadow: 0 0 0 1px var(--glass-ink);
+  }
+}
+
+@media (forced-colors: active) {
+  .glass {
+    border: 1px solid ButtonText;
+  }
+}

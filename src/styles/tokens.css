@@ -1,44 +1,156 @@
-:root {
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Helvetica,
-    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --page-inline: clamp(1.25rem, 4.2vw, 4.5rem);
-  --page-max: 1440px;
-  --space-section: clamp(4.25rem, 7.65vw, 7.65rem);
-  --radius-control: 0.75rem;
-  --radius-pill: 999px;
-  --header-height: 5.5rem;
-  --ink: #1d1d1f;
-  --ink-soft: #515154;
-  --ink-faint: #6e6e73;
-  --background: #f5f5f7;
-  --background-elevated: #ffffff;
-  --surface-hover: #e8f4f3;
-  --line: #1d1d1f1a;
-  --accent: #126872;
-  --accent-soft: #d3eeec;
-  --selection: #85ced173;
-  --focus: #126872;
-  --button-background: #1d1d1f;
-  --button-foreground: #ffffff;
-  --button-hover: #3a3a3c;
-  color-scheme: light;
+/* Only downloaded where San Francisco is missing, because it comes later in --font-sans. */
+@font-face {
+  font-display: swap;
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2") format("woff2");
 }
 
-:root[data-theme="dark"] {
-  --ink: #f5f5f7;
-  --ink-soft: #c7c7cc;
-  --ink-faint: #aeaeb2;
-  --background: #000000;
-  --background-elevated: #1d1d1f;
-  --surface-hover: #183438;
-  --line: #f5f5f724;
-  --accent: #85ced1;
-  --accent-soft: #183438;
-  --selection: #85ced14d;
-  --focus: #85ced1;
-  --button-background: #f5f5f7;
-  --button-foreground: #1d1d1f;
-  --button-hover: #d9d9de;
-  color-scheme: dark;
+/*
+ * Stand-ins while Inter loads, stretched to its proportions so that nothing moves when it arrives.
+ * Sizes are Inter's measured width divided by the stand-in's, for text and for headings.
+ */
+@font-face {
+  ascent-override: 92%;
+  descent-override: 23%;
+  font-family: "Inter Stand-in Windows";
+  font-weight: 100 599;
+  line-gap-override: 0%;
+  size-adjust: 105%;
+  src: local("Segoe UI");
+}
+
+@font-face {
+  ascent-override: 92%;
+  descent-override: 23%;
+  font-family: "Inter Stand-in Windows";
+  font-weight: 600 649;
+  line-gap-override: 0%;
+  size-adjust: 105%;
+  src: local("Segoe UI Semibold");
+}
+
+@font-face {
+  ascent-override: 101%;
+  descent-override: 25%;
+  font-family: "Inter Stand-in Windows";
+  font-weight: 650 900;
+  line-gap-override: 0%;
+  size-adjust: 96%;
+  src: local("Segoe UI Bold");
+}
+
+@font-face {
+  ascent-override: 92%;
+  descent-override: 23%;
+  font-family: "Inter Stand-in Android";
+  font-weight: 100 649;
+  line-gap-override: 0%;
+  size-adjust: 105%;
+  src: local("Roboto");
+}
+
+@font-face {
+  ascent-override: 95%;
+  descent-override: 24%;
+  font-family: "Inter Stand-in Android";
+  font-weight: 650 900;
+  line-gap-override: 0%;
+  size-adjust: 102%;
+  src: local("Roboto Bold"), local("Roboto");
+}
+
+/* Registered as colors so the sky, and the page with it, can glide between two moments. */
+@property --sky-zenith {
+  inherits: true;
+  initial-value: #6cc0c5;
+  syntax: "<color>";
+}
+
+@property --sky-middle {
+  inherits: true;
+  initial-value: #85ced1;
+  syntax: "<color>";
+}
+
+@property --sky-horizon {
+  inherits: true;
+  initial-value: #c9ecea;
+  syntax: "<color>";
+}
+
+@property --sheet {
+  inherits: true;
+  initial-value: #f2fbfb;
+  syntax: "<color>";
+}
+
+@property --label {
+  inherits: true;
+  initial-value: #0f1e1d;
+  syntax: "<color>";
+}
+
+@property --label-secondary {
+  inherits: true;
+  initial-value: #3d5251;
+  syntax: "<color>";
+}
+
+@property --accent {
+  inherits: true;
+  initial-value: #006664;
+  syntax: "<color>";
+}
+
+@property --separator {
+  inherits: true;
+  initial-value: #cde1e0;
+  syntax: "<color>";
+}
+
+@property --fill {
+  inherits: true;
+  initial-value: #d5f3f1;
+  syntax: "<color>";
+}
+
+@property --fill-pressed {
+  inherits: true;
+  initial-value: #b8e9e7;
+  syntax: "<color>";
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter Variable", "Inter Stand-in Windows",
+    "Inter Stand-in Android", system-ui, sans-serif;
+
+  /* The page at noon, until the boot script colors it by the sky. See features/sky/theme.ts. */
+  --sheet: light-dark(#f2fbfb, #0e1c1c);
+  --label: light-dark(#0f1e1d, #eff7f6);
+  --label-secondary: light-dark(#3d5251, #a2b6b5);
+  --accent: light-dark(#006664, #47c6c2);
+  --separator: light-dark(#cde1e0, #293e3d);
+  --fill: light-dark(#d5f3f1, #133130);
+  --fill-pressed: light-dark(#b8e9e7, #144341);
+
+  /* Defaults for the sky until the boot script runs, or if scripts are off. */
+  --sky-ink: #000000;
+  --sky-shade: #ffffff;
+  --sun-x: 0.5;
+  --sun-y: 0.2;
+  --daylight: 1;
+  --sunshine: 1;
+
+  --gutter: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  --column: 42rem;
+  --sheet-radius: 2rem;
+  --control: 2.75rem;
+  --bar-top: max(0.75rem, env(safe-area-inset-top));
+
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }

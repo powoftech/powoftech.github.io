@@ -1,0 +1,18 @@
+.contact-list__title {
+  font-size: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-bottom: 1.25rem;
+  padding-inline: 0.875rem;
+  scroll-margin-top: 4.5rem;
+}
+
+.contact-list__rows {
+  display: grid;
+  grid-template-columns: auto minmax(7rem, auto) minmax(0, 1fr) auto;
+}
+
+.contact-list .contact-row__name {
+  padding-inline-end: 2rem;
+}

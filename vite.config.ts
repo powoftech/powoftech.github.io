@@ -1,6 +1,8 @@
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite-plus"
 
+import { inlineBoot } from "./build/inline-boot.ts"
+
 export default defineConfig({
   staged: {
     "*": "vp check --fix",
@@ -35,6 +37,7 @@ export default defineConfig({
   },
   devtools: {
     apply: "serve",
+    embeddedVisibility: "hidden",
   },
-  plugins: [react({ compiler: { logDiagnostics: true } })],
+  plugins: [react({ compiler: { logDiagnostics: true } }), inlineBoot()],
 })

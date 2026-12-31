@@ -1,0 +1,27 @@
+.site-footer {
+  color: var(--label-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 0 1.5rem;
+  justify-content: space-between;
+  margin-top: clamp(3rem, 8vh, 6rem);
+  padding-inline: 0.875rem;
+}
+
+.site-footer > * {
+  align-items: center;
+  display: inline-flex;
+  min-height: var(--control);
+}
+
+.site-footer a {
+  text-decoration: underline;
+  text-decoration-color: var(--separator);
+  text-underline-offset: 0.25em;
+}
+
+.site-footer a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
