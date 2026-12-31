@@ -1,1 +1,0 @@
-# powoftech.github.io
