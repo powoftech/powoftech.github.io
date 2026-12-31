@@ -86,6 +86,13 @@
   syntax: "<number>";
 }
 
+/* The room that two skies need for a second row of words on a phone on its side. See SkyHero.css. */
+@property --second-row {
+  inherits: true;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
 /* How far a sky acts out the weather. See Effects in features/sky/measures.ts. */
 @property --level {
   inherits: true;
@@ -223,8 +230,17 @@
   --sheet-peek: 2.5rem;
   /* How much of the sky still shows above the sheet once it is up. */
   --sheet-gap: 1rem;
+  /* For its handle, or the name once it is up. */
+  --sheet-head: 4.5rem;
   --footer: 5.5rem;
   --control: 2.75rem;
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A phone on its side. */
+@media (width >= 35rem) and (height <= 30rem) {
+  :root {
+    --sheet-head: 4rem;
+  }
 }

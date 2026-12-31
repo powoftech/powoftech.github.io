@@ -6,6 +6,7 @@
 .sky-hero {
   /* Fills the screen down to the edge of the sheet, whose rounded corners overlap it. */
   --fill-screen: calc(100svh - var(--sheet-peek) + var(--sheet-radius));
+  --shortest: 22rem;
   --side: max(1.25rem, 2.4cqw, env(safe-area-inset-left), env(safe-area-inset-right));
 
   /* Where the visitor's sky ends and the city's begins, and the least that either side gets. */
@@ -15,16 +16,23 @@
   /* The height of the words: one line each for the place and the time, then the numbers. */
   --words: 7.75rem;
   --columns: 4;
+  /* From the numbers down to the edge of the sheet. More than --sheet-gap, or they would still show
+     once the sheet is up. */
+  --foot: 1.25rem;
 
   container-type: inline-size;
   display: grid;
   /* Not a flex column: there, Chrome takes the sky's height for zero when placing the sun. */
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   isolation: isolate;
-  min-height: max(22rem, var(--fill-screen));
+  min-height: max(var(--shortest), var(--fill-screen));
   overflow: clip;
+  /* The ground can rise while the page is scrolling. It must not take the page along. */
+  overflow-anchor: none;
   position: relative;
-  transition: --seam 1.2s cubic-bezier(0.3, 0, 0.1, 1);
+  transition:
+    --seam 1.2s cubic-bezier(0.3, 0, 0.1, 1),
+    --second-row 1.2s cubic-bezier(0.3, 0, 0.1, 1);
 }
 
 .sky-hero[data-skies="two"] {
@@ -131,5 +139,36 @@
 @media (max-width: 23rem) {
   .sky-hero {
     --narrow: 0.5;
+  }
+}
+
+/*
+ * A phone on its side is wide enough, but very short. The place and the numbers share a row, or on
+ * two halves take one each, for which the ground rises as the second sky slides in. The name gives
+ * way only as far as the line of the day needs room above. See PlaceWeather.css.
+ */
+@media (width >= 35rem) and (height <= 30rem) {
+  .sky-hero {
+    --shortest: calc(15.5rem + var(--second-row));
+    --words: calc(3.5rem + var(--second-row));
+    --columns: 4;
+    --narrow: 0.44;
+    --foot: 1.125rem;
+    --above-name: 4.25rem;
+  }
+
+  .sky-hero[data-skies="two"] {
+    --second-row: 2.625rem;
+  }
+
+  .sky-pane__sky,
+  .sky-pane__words,
+  .sky-canvas {
+    /* What the sky and the tails have between them, for letters that take up 0.975 of their size. */
+    --name-room: calc(
+      max(var(--shortest), var(--fill-screen)) - var(--above-name) - 0.75rem - var(--words) -
+        var(--sheet-radius) - var(--foot)
+    );
+    --name-size: min((100cqw - 2 * var(--side)) / var(--name-width), var(--name-room) / 0.975);
   }
 }

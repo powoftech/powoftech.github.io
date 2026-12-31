@@ -41,25 +41,36 @@
   position: relative;
 }
 
-/* Between the top of the screen and the top of the letters, with room for the label above it. */
+/*
+ * Between the top of the screen and the top of the letters, with room for the label above it. Where
+ * there is hardly any sky it covers the letters, because Safari draws a line without any height in
+ * the corner.
+ */
 .sky-pane .day-line {
   bottom: calc(var(--name-height) + 1.25rem);
   left: 0;
+  min-height: 1rem;
   position: absolute;
   top: clamp(2.625rem, 20cqh, 3.75rem);
   translate: calc(var(--start) * 100cqw) 0;
   width: calc(var(--share) * 100cqw);
 }
 
-/* On a phone on its side there is hardly any sky, so the line may touch the letters. */
-@container (max-height: 14rem) {
+/* A phone on its side has little sky to share. See SkyHero.css. */
+@media (width >= 35rem) and (height <= 30rem) {
   .sky-pane .day-line {
-    bottom: calc(var(--name-height) - 0.25rem);
+    bottom: calc(var(--name-height) + 0.5rem);
+  }
+
+  /* While the ground still has to rise, the numbers come up from behind the sheet. */
+  .sky-pane .place-weather {
+    height: var(--words);
+    min-height: 0;
   }
 }
 
 .sky-pane__words {
-  padding: var(--tail-room) 0 calc(var(--sheet-radius) + 1.25rem);
+  padding: var(--tail-room) 0 calc(var(--sheet-radius) + var(--foot));
   position: relative;
 }
 

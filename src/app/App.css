@@ -14,6 +14,7 @@
  * would scroll on by their height, and take the name on the sheet with it.
  */
 #root {
+  background: var(--sheet);
   min-height: calc(100svh - var(--sheet-peek) + 100dvh - var(--sheet-gap));
 }
 
@@ -37,7 +38,7 @@
   margin-top: calc(var(--sheet-radius) * -1);
   /* The smallest screen, so that nothing in the middle moves when toolbars come and go. */
   min-height: calc(100svh - var(--sheet-gap) - var(--footer));
-  padding-top: 4.5rem;
+  padding-top: var(--sheet-head);
   position: relative;
   /* For the addresses on it, which arrive as it comes up. See Contacts.css. */
   view-timeline: --sheet;

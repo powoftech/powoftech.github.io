@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 
 import { devices, webkit } from "@playwright/test"
-import type { Page } from "@playwright/test"
+import type { Browser, Page } from "@playwright/test"
 
 import { launch, openSite, runAll } from "./lib/browser.ts"
 import type { Moment, Visitor } from "./lib/browser.ts"
@@ -34,6 +34,14 @@ const screens: [width: number, height: number][] = [
   [390, 664],
   [360, 640],
   [320, 568],
+]
+
+/** Phones on their side, with the toolbars and side bars of their browsers showing. */
+const sideways: typeof screens = [
+  [896, 350],
+  [780, 352],
+  [667, 331],
+  [640, 304],
 ]
 
 const browser = await launch()
@@ -634,7 +642,9 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
   const early = await horizon()
   await skiesSettle(page)
   await numbers(page, "home").first().waitFor()
-  check(`the horizon stays put, ${label}`, Math.abs((await horizon()) - early) < 1)
+  // Two halves on a phone on its side need a second row for their words, and get a smaller name.
+  const makesRoom = height <= 480 && visitor !== "nearby"
+  if (!makesRoom) check(`the horizon stays put, ${label}`, Math.abs((await horizon()) - early) < 1)
 
   const now = await page.evaluate(() => {
     const box = (element: Element) => element.getBoundingClientRect()
@@ -693,13 +703,17 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
     }
   })
   const name = await inspectText(page, "name")
+  check(`the name shows whole, ${label}`, name.top >= 4, `${name.top}px`)
   check(`the edge of the sheet shows, ${label}`, now.peek === 40, `${now.peek}px`)
   check(`no address is cut in half, ${label}`, now.addresses >= 0, `${now.addresses}px`)
   check(`the rise stays clear of the numbers, ${label}`, now.gap >= 12, `${now.gap}px`)
   check(`the whole sun shows at noon, ${label}`, now.sunTop >= 0, `${now.sunTop}px`)
   check(
     `the name spans the screen, ${label}`,
-    name.left >= 18 && Math.abs(name.left - (width - name.right)) <= 2,
+    name.left >= 18 &&
+      (makesRoom
+        ? name.right > width * 0.6 && name.right <= width - name.left
+        : Math.abs(name.left - (width - name.right)) <= 2),
     `${name.left}px and ${width - name.right}px`,
   )
   check(
@@ -739,6 +753,71 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
   check(`the handle has turned into the name, ${label}`, end.name === "1", end.name)
   check(`the name keeps its distance from them, ${label}`, end.room >= 2, `${end.room}px`)
   check(`no part of a number is left over, ${label}`, end.numbers <= 0, `${end.numbers}px`)
+  await close()
+}
+
+/** On a phone on its side there is room for the line of the day, and the page blends into the browser. */
+async function auditSideways(
+  engine: Browser,
+  [width, height]: (typeof screens)[number],
+  visitor: Visitor,
+) {
+  const label = `${engine.browserType().name()} ${width}x${height} ${visitor}`
+  const { page, errors, close } = await openSite(
+    engine,
+    { time: "17:20", weather: "partlyCloudy", visitor, theirs: "snow" },
+    { viewport: { width, height }, reducedMotion: "reduce" },
+  )
+  await skiesSettle(page)
+  await numbers(page, "home").first().waitFor()
+  const surroundings = () =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"))
+      const [sky, sheet] = ["var(--sky-zenith)", "var(--sheet)"].map((color) => {
+        probe.style.color = color
+        return getComputedStyle(probe).color
+      })
+      probe.remove()
+      const { backgroundColor } = getComputedStyle(document.body)
+      return { [sky!]: "sky", [sheet!]: "sheet" }[backgroundColor] ?? backgroundColor
+    })
+  check(`the page is surrounded by sky, ${label}`, (await surroundings()) === "sky")
+
+  for (const measure of ["temperature", "wind"]) {
+    await number(page, "home", measure).click()
+    const sides = await page.evaluate(() =>
+      [...document.querySelectorAll(".sky-pane")].map((pane) => {
+        const box = (selector: string) => pane.querySelector(selector)!.getBoundingClientRect()
+        const [line, dot, tag] = [".day-line path", ".day-line__dot", ".day-line__label"].map(box)
+        // The letters start a little below the top of their box, which is empty there.
+        const { fontSize } = getComputedStyle(pane.querySelector(".letters")!)
+        const horizon = box(".sky-pane__sky").bottom
+        return {
+          across: line!.width,
+          reach: [line!.left, line!.right],
+          lowest: Math.max(line!.bottom, dot!.bottom, tag!.bottom),
+          highest: tag!.top,
+          letters: horizon - 0.735 * Number.parseFloat(fontSize),
+        }
+      }),
+    )
+    const share = width / sides.length
+    check(
+      `the line of the day spans its side, ${measure} ${label}`,
+      sides.every(({ across }) => Math.abs(across / share - 0.86) < 0.03),
+      sides.map(({ reach }) => reach.map(Math.round).join("-")).join(" "),
+    )
+    check(
+      `and has its place above the name, ${measure} ${label}`,
+      sides.every(({ highest, lowest, letters }) => highest >= 0 && lowest <= letters),
+      JSON.stringify(sides),
+    )
+  }
+
+  await page.getByRole("link", { name: "Go to contact links" }).click()
+  await page.locator(".sheet-handle[data-raised]").waitFor()
+  check(`then by the sheet, ${label}`, (await surroundings()) === "sheet")
+  check(`no errors sideways, ${label}`, errors.length === 0, errors.join("; "))
   await close()
 }
 
@@ -791,6 +870,7 @@ const pageColors = (page: Page) =>
       getComputedStyle(document.querySelector(selector)!)[property]
     return [
       color("body", "backgroundColor"),
+      color("#root", "backgroundColor"),
       ...[...document.querySelectorAll(".address__word")].map(
         (word) => getComputedStyle(word).color,
       ),
@@ -954,8 +1034,25 @@ const parts = {
     () => auditReading({ time: "17:33", weather: "clear" }, "light", phone),
     () => auditReading({ time: "05:50", weather: "rain" }, "light", [375, 553]),
     () => auditReading({ time: "17:33", weather: "rain" }, "light", [375, 553]),
+    ...schemes.flatMap((scheme) => [
+      () => auditReading({ time: "12:00", weather: "clear" }, scheme, sideways[0]!),
+      () =>
+        auditReading(
+          { time: "17:20", weather: "partlyCloudy", visitor: "newYork", theirs: "snow" },
+          scheme,
+          sideways[1]!,
+          "temperature",
+        ),
+    ]),
   ],
-  contacts: [browser, safari].flatMap((engine) => contactAudits(engine, screens)),
+  sideways: sideways.flatMap((screen) =>
+    (["longName", "nearby"] as const).flatMap((visitor) => [
+      () => auditFirstScreen(...screen, visitor),
+      () => auditSideways(browser, screen, visitor),
+      () => auditSideways(safari, screen, visitor),
+    ]),
+  ),
+  contacts: [browser, safari].flatMap((engine) => contactAudits(engine, [...screens, ...sideways])),
   moments: widths.flatMap((width) =>
     schemes.flatMap((scheme) => moments.map((moment) => () => auditMoment(width, scheme, moment))),
   ),
@@ -964,7 +1061,7 @@ const chosen = Object.keys(parts).filter(
   (part) => process.argv[2] === part,
 ) as (keyof typeof parts)[]
 const jobs = (
-  chosen.length ? chosen : (["flows", "contacts", "reading", "moments"] as const)
+  chosen.length ? chosen : (["flows", "sideways", "contacts", "reading", "moments"] as const)
 ).flatMap((part) => parts[part])
 
 try {

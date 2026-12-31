@@ -3,8 +3,11 @@
   font-weight: 450;
 }
 
-/* Out of sight, but still there for screen readers. The width is where Contacts.css makes room for it. */
-@container (width < 42.5rem) {
+/*
+ * Out of sight, but still there for screen readers. On all but the screens where Contacts.css lays
+ * the card down, which have room for it.
+ */
+@media (width < 35rem), (width < 45.25rem) and (height > 30rem) {
   .copy-button[data-compact] {
     padding: 0;
   }

@@ -32,6 +32,7 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
   // What is on the card waits until someone wants it, and then stays, with whatever they wrote.
   const [opened, setOpened] = useState(false)
   const section = useRef<HTMLElement>(null)
+  const stack = useRef<HTMLDivElement>(null)
   const glide = useGlide(section)
   const isPostcard = view === "postcard"
   const stamp = <SkyStamp glide="stamp" />
@@ -41,6 +42,8 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
       setView(isPostcard ? "addresses" : "postcard")
       setOpened(true)
     })
+    // A short screen can't show both without moving the page. Nothing happens where it can.
+    stack.current?.scrollIntoView({ block: "nearest" })
   }
 
   return (
@@ -49,7 +52,7 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
         {words.title}
       </h2>
       <div className="contacts__frame" style={{ "--count": count } as CSSProperties}>
-        <div className="contacts__stack">
+        <div className="contacts__stack" ref={stack}>
           <div className="postcard" data-glide="postcard">
             <span className="postcard__paper" />
             {opened && (
@@ -80,12 +83,12 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
               />
             ))}
           </ul>
+          <Pill className="contacts__swap" onClick={swap} tone="plain">
+            {!isPostcard && stamp}
+            <span data-glide="swap">{isPostcard ? words.toAddresses : words.toPostcard}</span>
+          </Pill>
         </div>
       </div>
-      <Pill className="contacts__swap" onClick={swap} tone="plain">
-        {!isPostcard && stamp}
-        <span data-glide="swap">{isPostcard ? words.toAddresses : words.toPostcard}</span>
-      </Pill>
     </section>
   )
 }

@@ -16,11 +16,12 @@ const stop = (part: HTMLElement) =>
 /**
  * Makes a change of layout, and lets every part marked with `data-glide` move from its old place to
  * its new one. Parts are matched by that name, so one element can hand over to another. The layouts
- * themselves are left to CSS. A change halfway through sets off from wherever the parts are.
+ * themselves are left to CSS. A change halfway through sets off from wherever the parts are. The
+ * new layout is in place once the function returns.
  */
 export function useGlide(root: RefObject<HTMLElement | null>): (change: () => void) => void {
   return (change) => {
-    if (!root.current || window.matchMedia(REDUCED_MOTION).matches) return change()
+    if (!root.current || window.matchMedia(REDUCED_MOTION).matches) return flushSync(change)
     const parts = () => [...root.current!.querySelectorAll<HTMLElement>("[data-glide]")]
 
     const old = parts()

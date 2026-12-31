@@ -45,6 +45,14 @@
   }
 }
 
+/* Not even for that side by side. */
+@container (max-width: 3.9rem) {
+  .weather-number {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+}
+
 /* Room for words. */
 
 @container (min-width: 6.25rem) {

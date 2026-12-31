@@ -58,10 +58,16 @@
   align-items: center;
   display: grid;
   position: relative;
+  /* What stays on the screen above it when it changes: the name, or only some room. */
+  scroll-margin-block: calc(var(--sheet-gap) + var(--sheet-head)) 0.25rem;
+}
+
+.contacts[data-view="postcard"] .contacts__stack {
+  scroll-margin-top: 0.75rem;
 }
 
 .contacts__lines,
-.contacts[data-view="postcard"] .postcard {
+.postcard {
   grid-area: 1 / 1;
 }
 
@@ -106,7 +112,8 @@
 }
 
 .contacts__swap {
-  align-self: center;
+  grid-row: 2;
+  justify-self: center;
   margin-top: 1rem;
 }
 
@@ -332,11 +339,14 @@
   }
 }
 
-/* The card lies down: the message on the left, and the stamp and addresses on the right. */
-@container (width >= 42.5rem) {
+/*
+ * The card lies down: the message on the left, and the stamp and addresses on the right. Also on a
+ * phone on its side, however narrow. CopyButton.css goes by the same screens.
+ */
+@media (width >= 45.25rem), (width >= 35rem) and (height <= 30rem) {
   .contacts__stack {
     --card-pad: 1.5rem;
-    --card-type: min(1.3125rem, calc((50cqi - 3rem) / 13.2));
+    --card-type: min(1.3125rem, calc((50cqi - 2 * var(--card-pad)) / 13.2));
     --card-end: 1.25rem;
     --card-corner: calc(var(--rule) * 2.5);
     --stamp: calc(var(--card-corner) - 0.75rem);
@@ -396,14 +406,61 @@
  * Where there is room, the card has the shape of a real one, and more lines. The addresses keep its
  * place free, so that the button stays put.
  */
-@media (min-height: 42.5rem) {
-  @container (width >= 42.5rem) {
-    .contacts__stack {
-      --rule: 2rem;
-      --card-corner: calc(var(--rule) * 3.5);
-      --stamp: calc(var(--card-corner) - 1rem);
+@media (width >= 45.25rem) and (height >= 42.5rem) {
+  .contacts__stack {
+    --rule: 2rem;
+    --card-corner: calc(var(--rule) * 3.5);
+    --stamp: calc(var(--card-corner) - 1rem);
 
-      min-height: var(--card-height);
-    }
+    grid-template-rows: minmax(var(--card-height), auto) auto;
+  }
+}
+
+/*
+ * A phone on its side shows all addresses at once, with the button next to the last of them. The
+ * card is as flat as it can be: the stamp shares a line with the name.
+ */
+@media (width >= 35rem) and (height <= 30rem) {
+  .contacts__stack {
+    --card-pad: 1rem;
+    --card-end: 0.75rem;
+    --card-corner: 1.25rem;
+    --stamp: min(calc(var(--card-corner) + var(--card-line) - 0.5rem), 9.5cqi);
+    /* Both buttons are in a column of their own, which is as wide as the longer one. */
+    --copy: 0px;
+    --type: min(2rem, calc((100cqi - 14rem - var(--copy-gap)) / 12.7));
+  }
+
+  .contacts[data-view="addresses"] .contacts__stack {
+    grid-template-columns: auto auto;
+    justify-content: center;
+  }
+
+  .contacts[data-view="addresses"] .contacts__lines {
+    --line: var(--control);
+  }
+
+  .contacts[data-view="addresses"] .contacts__swap {
+    align-self: end;
+    grid-area: 1 / 2;
+    margin-top: 0;
+  }
+
+  /* As wide as it will be, not as the addresses are. Its buttons end above the end of the page, or
+     they would make that longer. */
+  .contacts[data-view="addresses"] .postcard {
+    grid-area: auto;
+    inset: auto 0 0.5rem;
+  }
+}
+
+/* Too narrow for three buttons side by side. */
+@media (35rem <= width < 45.25rem) and (height <= 30rem) {
+  .postcard-message > .postcard-message__help {
+    top: calc(100% + 1rem + var(--control));
+  }
+
+  .contacts[data-view="postcard"] .contacts__stack:has(.postcard-message__help) .contacts__swap {
+    margin-bottom: var(--control);
   }
 }

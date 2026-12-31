@@ -60,6 +60,52 @@
   }
 }
 
+/*
+ * On a phone on its side: beside the place if there is room for both, and otherwise below it. See
+ * SkyHero.css.
+ */
+@media (width >= 35rem) and (height <= 30rem) {
+  .place-weather {
+    column-gap: 1.5rem;
+    display: grid;
+    grid-template: max-content max-content 1fr / auto minmax(0, 1fr);
+  }
+
+  .place-weather__place,
+  .place-weather__detail {
+    grid-column: 1 / -1;
+  }
+
+  .place-weather__lead {
+    display: inline;
+    font-weight: inherit;
+  }
+
+  .place-weather__numbers {
+    align-self: end;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  }
+
+  @container (min-width: 32rem) {
+    .place-weather__place,
+    .place-weather__detail {
+      grid-column: 1;
+    }
+
+    /* Which puts both lines in the middle of the numbers. */
+    .place-weather__place {
+      margin-top: 0.3125rem;
+    }
+
+    .place-weather__numbers {
+      grid-area: 1 / 2 / -1 / -1;
+      justify-self: end;
+      width: min(100%, 27rem);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .place-weather__numbers {
     animation: none;

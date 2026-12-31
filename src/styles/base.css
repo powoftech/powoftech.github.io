@@ -31,11 +31,20 @@
     --tint-horizon 900ms ease-out;
 }
 
+/*
+ * The page covers this color, but browsers go by it for what is around the page: Safari for its
+ * toolbar, and Chrome on iPhones for the strip beside a page on its side. So it belongs to the sky
+ * until the sheet is up.
+ */
 body {
-  background: var(--sheet);
+  background: var(--sky-zenith);
   margin: 0;
   min-width: 20rem;
   overflow-x: clip;
+}
+
+body:has(.sheet-handle[data-raised]) {
+  background: var(--sheet);
 }
 
 h1,

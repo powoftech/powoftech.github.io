@@ -28,15 +28,9 @@ const settle = (page: Page) =>
       .every(({ timeline }) => timeline !== document.timeline),
   )
 
-/** Goes to the section the way visitors do, and waits until the page has come to rest. */
-async function goThere(page: Page) {
-  // The sheet rises a little by itself after the page has opened. Not in the middle of that.
-  await page.locator(".sheet").evaluate((sheet) => {
-    for (const animation of sheet.getAnimations()) animation.finish()
-  })
-  await page.getByRole("link", { name: "Go to contact links" }).click()
-  await page.locator(".sheet-handle[data-raised]").waitFor()
-  await page.evaluate(
+/** Waits until the page has stopped scrolling. */
+const comeToRest = (page: Page) =>
+  page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         let last = -1
@@ -48,6 +42,16 @@ async function goThere(page: Page) {
         look()
       }),
   )
+
+/** Goes to the section the way visitors do, and waits until the page has come to rest. */
+async function goThere(page: Page) {
+  // The sheet rises a little by itself after the page has opened. Not in the middle of that.
+  await page.locator(".sheet").evaluate((sheet) => {
+    for (const animation of sheet.getAnimations()) animation.finish()
+  })
+  await page.getByRole("link", { name: "Go to contact links" }).click()
+  await page.locator(".sheet-handle[data-raised]").waitFor()
+  await comeToRest(page)
   // Off the addresses, because pointing at one makes the others step back.
   await page.mouse.move(1, 1)
   // Longer than the change from handle to name.
@@ -147,6 +151,8 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
   const label = `${nameOf(browser)} ${width}x${height}`
   const { page, errors, close } = await openThere(browser, { viewport: { width, height } })
   const screen = { left: 0, top: 0, right: width, bottom: height }
+  /** A phone on its side. */
+  const short = width >= 560 && height <= 480
 
   const open = await measure(page)
   check(
@@ -167,9 +173,9 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
     spread([...steps, open.links[0]!.height]) < 1,
     steps.map(Math.round).join(),
   )
-  // Sideways, a phone has too little height for a screen of anything.
-  if (height >= 560) {
-    const all = [...open.text, open.copy, open.swap, open.footer]
+  // On its side, a phone has too little height for the footer as well.
+  {
+    const all = [...open.text, open.copy, open.swap, ...(short ? [] : [open.footer])]
     check(
       `everything shows at once, ${label}`,
       all.every((box) => within(box, screen)),
@@ -184,6 +190,7 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
       await swap(page).click()
       await page.mouse.move(1, 1)
       await settle(page)
+      await comeToRest(page)
     }
     const { words, links, text, sideways, margins, ...rest } = now ?? (await measure(page))
     check(
@@ -231,6 +238,11 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
         `${rest.copy.width}x${rest.copy.height}`,
       )
     } else {
+      check(
+        `the card shows from its top, ${label}`,
+        rest.card.top >= 0 && (height < 331 || rest.card.bottom <= height),
+        round(rest.card),
+      )
       check(
         `everything is on the card, ${label}`,
         [...text, rest.written, rest.from, rest.stamp, rest.to, rest.postmark].every((box) =>
@@ -307,11 +319,13 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
         `${round(box)} beside ${round(card.swap)}`,
       )
       check(`it appears on the screen, ${label}`, within(box, screen), round(box))
+      // Three buttons need more room side by side than narrow phones have.
+      const inRow = beside && width >= 724
       check(
         `it stands apart from sending, ${label}`,
-        beside
+        inRow
           ? box.right < card.swap.left && Math.abs(box.top - card.send.top) < 0.5
-          : box.top >= card.send.bottom && box.bottom <= card.swap.top,
+          : box.top >= card.send.bottom && (beside || box.bottom <= card.swap.top),
         round(box),
       )
       if (beside) {
@@ -348,7 +362,13 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
 
   await swap(page).click()
   await settle(page)
+  await comeToRest(page)
   const again = await measure(page)
+  check(
+    `all addresses are back on the screen, ${label}`,
+    again.text.every((box) => within(box, screen)),
+    again.text.map(round).join(" "),
+  )
   check(
     `the page is as long as before, ${label}`,
     again.length === open.length,
@@ -675,13 +695,12 @@ export const contactAudits = (browser: Browser, screens: readonly Screen[]) => [
   () => auditSwap(browser),
   () => auditMessage(browser),
   () => auditReach(browser),
-  // Sideways phones as well, which are the shortest screens there are, and the widths on either side
-  // of where the card lies down.
+  // And the widths on either side of where the card lies down.
   ...[
     ...screens,
     [844, 390] as const,
     [667, 375] as const,
-    [707, 800] as const,
-    [708, 800] as const,
+    [723, 800] as const,
+    [724, 800] as const,
   ].map((screen) => () => auditLayouts(browser, screen)),
 ]

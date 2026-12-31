@@ -36,7 +36,7 @@ vp run audit:browser
 vp run audit:performance
 ```
 
-The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `contacts`, `reading` or `moments`, as in `vp run audit:browser flows`. The contacts are also checked in WebKit, Safari's engine, which is behind the other browsers on an iPhone as well. It needs a graphics card, because the animated sky doesn't start without one.
+The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `sideways`, `contacts`, `reading` or `moments`, as in `vp run audit:browser flows`. The contacts, and phones on their side, are also checked in WebKit, Safari's engine, which is behind the other browsers on an iPhone as well. It needs a graphics card, because the animated sky doesn't start without one.
 
 Run the performance audit on its own. It measures the site without a graphics card, as PageSpeed Insights does; add `gpu` to measure the animated sky. Each device is measured twice, once with one sky and once with two. Reports and screenshots go to the ignored `artifacts` directory.
 
@@ -64,6 +64,12 @@ Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city w
 6. `useExploring.ts` knows which number, hour and side the visitor is looking into. A finger only ever taps, so that it can always scroll the page.
 
 Sky text is always pure black or white, whichever is easier to read. White letters would vanish on the white sun, so inside the disc they take the color of the sky. The rest of the page takes its hue from the sky, and its lightness from what stays readable. Tests check the contrast of the sky's text at every height of the sun, which covers any place and season, and of the page's text throughout the day. Both in light and dark, under clear and cloudy skies.
+
+## Phones on their side
+
+They are wide enough for the large layout and far too short for it, so they get their own: `(width >= 35rem) and (height <= 30rem)`, in each stylesheet that differs there. The place and the numbers share a row, the addresses fit on one screen, and the postcard is flatter. The name gets smaller only if the line of the day would have no room above it; see `--name-room` in `SkyHero.css`.
+
+The page covers the background of `<body>`, but browsers use that color around the page: Safari for its toolbar, and Chrome on iPhones for the strip beside the page. It is the color of the sky's top until the contacts are up.
 
 ## How the contacts work
 
