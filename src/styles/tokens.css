@@ -149,6 +149,8 @@
   --gutter: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
   --column: 42rem;
   --sheet-radius: 2rem;
+  /* How much of the sheet shows below the sky before scrolling. */
+  --sheet-peek: 2.5rem;
   --control: 2.75rem;
   --bar-top: max(0.75rem, env(safe-area-inset-top));
 

@@ -75,7 +75,12 @@
   padding-inline-end: 0.75rem;
 }
 
+/*
+ * Moving the arrow lifts it above the link's hit area. It has to let the pointer through, or it would
+ * end the hover that moves it, drop back, and flicker.
+ */
 .contact-row__trailing > svg {
+  pointer-events: none;
   transition:
     color 200ms,
     translate 300ms var(--ease);

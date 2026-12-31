@@ -1,7 +1,7 @@
 export const profile = {
   name: "Phuong Dang",
   handle: "@powoftech",
-  email: "phuongpowoftech.me",
+  email: "phuong@powoftech.me",
   location: {
     city: "Ho Chi Minh City",
     country: "Vietnam",

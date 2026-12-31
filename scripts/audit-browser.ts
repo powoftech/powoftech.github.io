@@ -181,6 +181,14 @@ async function auditNavigation() {
     (await page.evaluate(() => document.activeElement?.textContent)) === "Skip to contact links",
   )
   await page.keyboard.press("Enter")
+  await bar.waitFor()
+  check(
+    "the skip link leads to the list",
+    (await page.evaluate(() => document.activeElement?.id)) === "connect",
+  )
+  await page.evaluate(() =>
+    scrollBy(0, document.querySelector(".sheet")!.getBoundingClientRect().top - 44),
+  )
   await page.locator('.top-bar[data-shown][data-over="sky"]').waitFor()
   await auditAccessibility(page, "with the name floating where sky and list meet")
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
@@ -192,7 +200,68 @@ async function auditNavigation() {
   await close()
 }
 
-/** The list has to announce itself below the sky, and the sun must not set behind the name. */
+/** The edge of the sheet leads to the list, and rises once to point that out. */
+async function auditSheet() {
+  const moment = { time: "12:00", weather: "clear" } as const
+  const viewport = { width: 1440, height: 900 }
+
+  const still = await openSite(browser, moment, { viewport, reducedMotion: "reduce" })
+  const handle = still.page.getByRole("link", { name: "Go to contact links" })
+  const lastRowShows = () =>
+    still.page
+      .locator(".contact-row")
+      .last()
+      .evaluate((row) => row.getBoundingClientRect().bottom <= innerHeight)
+  check("the list starts out below the screen", !(await lastRowShows()))
+  // Far from the bar, to prove that the whole edge can be pressed.
+  await still.page.mouse.click(200, viewport.height - 12)
+  await still.page.locator(".sheet[data-waiting]").waitFor()
+  check("pressing the edge of the sheet shows the list", await lastRowShows())
+  await still.page.evaluate(() => scrollTo(0, 0))
+  await still.page.locator(".sheet:not([data-waiting])").waitFor()
+  await handle.press("Enter")
+  await still.page.locator(".sheet[data-waiting]").waitFor()
+  check("the handle works from the keyboard", await lastRowShows())
+  check(
+    "the handle hands focus to the list",
+    (await still.page.evaluate(() => document.activeElement?.id)) === "connect",
+  )
+  check(
+    "the sheet stays still with reduced motion",
+    await still.page.locator(".sheet").evaluate((sheet) => sheet.getAnimations().length === 0),
+  )
+  await still.close()
+
+  const moving = await openSite(browser, moment, { viewport })
+  const sheet = moving.page.locator(".sheet")
+  const rise = () => sheet.evaluate((element) => element.getAnimations().at(0)?.playState ?? "over")
+  check("the sheet is about to rise", (await rise()) === "running")
+  await moving.page.evaluate(() => scrollTo({ top: 1000, behavior: "instant" }))
+  await moving.page.locator(".sheet[data-waiting]").waitFor()
+  check("the rise waits while the sky is out of view", (await rise()) === "paused")
+  await moving.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+  await moving.page.locator(".sheet:not([data-waiting])").waitFor()
+  const highest = await sheet.evaluate(async (element) => {
+    let top = 0
+    while (element.getAnimations().length > 0) {
+      top = Math.min(
+        top,
+        Number.parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "0"),
+      )
+      await new Promise(requestAnimationFrame)
+    }
+    return top
+  })
+  check("the sheet rises a little", highest <= -8 && highest >= -12, `${highest}px`)
+  await moving.page.evaluate(() => scrollTo({ top: 1000, behavior: "instant" }))
+  await moving.page.locator(".sheet[data-waiting]").waitFor()
+  await moving.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+  await moving.page.locator(".sheet:not([data-waiting])").waitFor()
+  check("the sheet rises only once", (await rise()) === "over")
+  await moving.close()
+}
+
+/** The sky fills the screen down to the edge of the sheet, and the sun never sets behind the name. */
 async function auditFirstScreen(width: number, height: number) {
   const label = `${width}x${height}`
   const { page, close } = await openSite(
@@ -201,7 +270,7 @@ async function auditFirstScreen(width: number, height: number) {
     { viewport: { width, height }, reducedMotion: "reduce" },
   )
   await page.getByText(" and clear in ").waitFor()
-  const { peek, gap, beside } = await page.evaluate(() => {
+  const { peek, title, hint, gap, beside } = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
     const heading = document.querySelector("h1")!
     const text = document.createRange()
@@ -210,13 +279,29 @@ async function auditFirstScreen(width: number, height: number) {
     const letters = heading.getBoundingClientRect().top
     const aboveLetters = Number.parseFloat(getComputedStyle(heading).fontSize) * 0.12
     return {
-      peek: innerHeight - box("#connect").top,
+      peek: innerHeight - box(".sheet").top,
+      title: box("#connect").top - innerHeight,
+      hint: box(".sheet").top - box(".sky-hero__action > *").bottom,
       gap: letters + aboveLetters - sun.bottom,
       beside: sun.left > name.right || sun.right < name.left,
     }
   })
-  check(`the list shows before scrolling, ${label}`, peek >= 16, `${Math.round(peek)}px`)
+  check(`the edge of the sheet shows, ${label}`, Math.round(peek) === 40, `${Math.round(peek)}px`)
+  check(`the title is not cut in half, ${label}`, title >= 0, `${Math.round(title)}px`)
+  check(`the rise stays clear of the hint, ${label}`, hint >= 12, `${Math.round(hint)}px`)
   check(`the sun stays clear of the name, ${label}`, beside || gap >= 0, `${Math.round(gap)}px`)
+
+  await page.getByRole("link", { name: "Go to contact links" }).click()
+  await page.locator(".sheet[data-waiting]").waitFor()
+  const name = (await page.locator("h1").boundingBox())!
+  const whole = name.y >= 0 || name.y + name.height <= 0
+  check(`the name is not cut in half at the list, ${label}`, whole, `${Math.round(name.y)}px`)
+  // Wait for the bar to settle, then only one of the two may be left.
+  await page.waitForTimeout(400)
+  const [barShows, handleShows] = await Promise.all(
+    [".top-bar", ".sheet-handle"].map((selector) => page.locator(selector).isVisible()),
+  )
+  check(`the handle gives way to the name in the bar, ${label}`, barShows !== handleShows)
   await close()
 }
 
@@ -260,6 +345,20 @@ async function auditColors() {
     "separators step aside for a highlighted row",
     (await Promise.all([1, 2, 3, 4].map(separatorOpacity))).join() === "1,0,0,1",
   )
+  check(
+    "the arrow of a highlighted row lets the pointer through to the link",
+    await page
+      .locator(".contact-row")
+      .nth(2)
+      .evaluate((row) => {
+        const arrow = row.querySelector(".contact-row__trailing > svg")!.getBoundingClientRect()
+        const target = document.elementFromPoint(
+          arrow.x + arrow.width / 2,
+          arrow.y + arrow.height / 2,
+        )
+        return target === row.querySelector("a")
+      }),
+  )
   await auditAccessibility(page, "with a row highlighted at midnight")
   await close()
 }
@@ -285,7 +384,8 @@ async function auditCopying() {
       value: { writeText: () => Promise.reject(new Error("Permission denied")) },
     })
   })
-  await page.getByRole("button", { name: "Copied" }).click()
+  // Not by its label, which may or may not have changed back from "Copied" by now.
+  await page.locator(".copy-button").click()
   await status.getByText("The browser blocked copying").waitFor()
   check(
     "a failed copy offers another try",
@@ -317,6 +417,7 @@ const parts = {
     auditScrubbing,
     auditReducedMotion,
     auditNavigation,
+    auditSheet,
     auditColors,
     auditCopying,
     auditWithoutScripts,

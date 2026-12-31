@@ -1,16 +1,41 @@
-/* A sheet that rests on the horizon and slides up over the sky. */
+#root,
+#top {
+  display: flex;
+  flex-direction: column;
+}
+
+#top,
+.sheet {
+  flex: 1 0 auto;
+}
+
+/*
+ * Tall windows have room for the name and the whole list together. Anywhere else the list gets a
+ * screen of its own, so that scrolling down never comes to rest with the name cut in half.
+ */
+@media (max-width: 40rem) or (max-height: 55rem) {
+  #root {
+    min-height: calc(100svh - var(--sheet-peek) + 100lvh - 1rem);
+  }
+}
+
+/* Marks how far down the page still counts as the first screen. */
+.arrival {
+  height: 1px;
+  position: absolute;
+  top: 6rem;
+}
+
+/*
+ * A sheet that rests at the bottom of the sky and slides up over it. Before scrolling, only its
+ * edge shows. The title starts far enough down that it is never cut in half by the screen.
+ */
 .sheet {
   background: var(--sheet);
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
   margin-top: calc(var(--sheet-radius) * -1);
-  padding-top: clamp(2.5rem, 7vh, 4.5rem);
+  padding-top: clamp(var(--sheet-peek) + 1rem, 7vh, 4.5rem);
   position: relative;
-}
-
-@media (max-height: 40rem) {
-  .sheet {
-    padding-top: 1.5rem;
-  }
 }
 
 .sheet__edge {
@@ -19,8 +44,45 @@
   position: absolute;
 }
 
+/*
+ * Shortly after arriving, the sheet rises once to show that it is there. On a page opened further
+ * down, it waits until the visitor is back at the top.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    animation: sheet-rise 1.2s 1.4s;
+  }
+
+  .sheet[data-waiting] {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes sheet-rise {
+  0% {
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    translate: 0;
+  }
+
+  40% {
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    translate: 0 -0.75rem;
+  }
+
+  100% {
+    translate: 0;
+  }
+}
+
+/* The handle has done its job once the name is in the bar, which comes to rest on top of it. */
+.top-bar[data-shown] ~ main .sheet-handle {
+  opacity: 0;
+  visibility: hidden;
+}
+
 .column {
   margin-inline: auto;
   max-width: calc(var(--column) + 2 * var(--gutter));
   padding-inline: calc(var(--gutter) - 0.375rem);
+  width: 100%;
 }

@@ -11,6 +11,7 @@ export const copy = {
   },
   connect: {
     title: "Connect",
+    show: "Go to contact links",
     email: "Email",
     external: "opens in a new tab",
   },

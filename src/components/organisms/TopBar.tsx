@@ -15,7 +15,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ title, sheetEdge }: TopBarProps) {
-  const titleGone = usePassedTop(title, 56)
+  const titleGone = usePassedTop(title, 12)
   const overSheet = usePassedTop(sheetEdge, 36)
 
   return (
