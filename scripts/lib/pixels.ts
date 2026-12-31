@@ -1,18 +1,39 @@
 import type { Page } from "@playwright/test"
 
-/** Shows nothing but one piece of text, black on white. */
+/** Shows nothing but some of the text, black on white. */
 const only = (selector: string) => `
-  .sky-hero, .sky-hero__sky { background: #ffffff !important }
+  .sky-hero { background: #ffffff !important }
   .sky-hero *, .sheet { visibility: hidden !important }
-  .sky-hero ${selector} { color: #000000 !important; transition: none !important; visibility: visible !important }
+  ${selector}, ${selector} * {
+    background: none !important; box-shadow: none !important; color: #000000 !important;
+    transition: none !important; visibility: visible !important
+  }
+  .letters[data-outline] { -webkit-text-fill-color: #ffffff !important }
+  .sky-pane:not([data-acting="temperature"]) .letters[data-outline] { visibility: hidden !important }
 `
-const without = (selector: string) => `.sky-hero ${selector} { visibility: hidden !important }`
+/** Hides the text itself, and leaves the buttons it is on. */
+const without = (selector: string) => `
+  ${selector}, ${selector} * {
+    color: transparent !important; transition: none !important;
+    -webkit-text-fill-color: transparent !important; -webkit-text-stroke-color: transparent !important
+  }
+`
 
 type Band = { x: number; y: number; width: number; height: number }
+
+/** Waits until the browser has drawn the last change, which can take a while when it is busy. */
+const redraw = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
 
 /** Photographs part of the screen under a temporary stylesheet. The picture has to be still. */
 async function photograph(page: Page, clip: Band, styles?: string): Promise<string> {
   const sheet = styles ? await page.addStyleTag({ content: styles }) : null
+  await redraw(page)
   const picture = await page.screenshot({ animations: "disabled", clip })
   await sheet?.evaluate((element) => (element as HTMLStyleElement).remove())
   return picture.toString("base64")
@@ -24,28 +45,33 @@ export interface TextReport {
   right: number
   top: number
   bottom: number
-  /** Contrast that all but the least readable hundredth of the letters reach against the sky. */
-  contrast: number
+  /**
+   * Contrast that all but the least readable hundredth of the letters reach against the sky, for
+   * the text on either side of the edge. With one sky, there is nothing on the left.
+   */
+  contrasts: { left: number | null; right: number | null }
 }
 
 /** Looks at the text as it was actually drawn, with sun, glare and clouds around it. */
-export async function inspectText(page: Page, text: "name" | "sentence"): Promise<TextReport> {
-  // The name has a second copy of its letters, for where they cross the sun.
-  const [original, copies] = {
-    name: ["h1", ".sunlit-name"],
-    sentence: [".sky-hero__sentence", ".sky-hero__sentence"],
-  }[text] as [string, string]
+export async function inspectText(page: Page, text: "name" | "words"): Promise<TextReport> {
+  const selector = { name: ".letters", words: ".place-weather" }[text]
+  const boxes = (await page.locator(selector).all()).map((each) => each.boundingBox())
+  const found = (await Promise.all(boxes)).filter((box) => box !== null)
   // The whole width, from a little above the text to a little below it.
-  const box = (await page.locator(original).boundingBox())!
-  const y = Math.max(0, Math.floor(box.y) - 20)
+  const y = Math.max(0, Math.floor(Math.min(...found.map((box) => box.y))) - 20)
+  const bottom = Math.ceil(Math.max(...found.map((box) => box.y + box.height))) + 20
   const { width } = page.viewportSize()!
-  const band = { x: 0, y, width, height: Math.ceil(box.height) + 40 }
+  const band = { x: 0, y, width, height: bottom - y }
+  const seam = await page
+    .locator(".sky-hero")
+    .evaluate((hero) => Number(getComputedStyle(hero).getPropertyValue("--seam")))
   const shots = [
-    await photograph(page, band, only(original)),
-    await photograph(page, band, without(copies)),
+    await photograph(page, band, only(selector)),
+    await photograph(page, band, without(selector)),
     await photograph(page, band),
   ]
-  const { contrast, ...edges } = await page.evaluate(async (pictures) => {
+  const report = [shots, seam] as const
+  const { contrasts, ...edges } = await page.evaluate(async ([pictures, seam]) => {
     const [letters, sky, scene] = (await Promise.all(
       pictures.map(async (picture) => {
         const image = new Image()
@@ -68,7 +94,7 @@ export async function inspectText(page: Page, text: "name" | "sentence"): Promis
       0.0722 * linear(data[index + 2]!)
 
     const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
-    const contrasts: number[] = []
+    const found = { left: [] as number[], right: [] as number[] }
     for (let index = 0; index < letters.data.length; index += 4) {
       const shade = letters.data[index]!
       if (shade > 128) continue
@@ -83,14 +109,17 @@ export async function inspectText(page: Page, text: "name" | "sentence"): Promis
       const inside = [0, -4, 4, -row, row].every((step) => letters.data[index + step] === 0)
       if (!inside) continue
       const [first, second] = [luminance(scene, index), luminance(sky, index)]
-      contrasts.push((Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05))
+      found[x < seam * letters.width ? "left" : "right"].push(
+        (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05),
+      )
     }
-    contrasts.sort((a, b) => a - b)
-    return { ...box, contrast: contrasts[Math.floor(contrasts.length / 100)] ?? 0 }
-  }, shots)
+    const lowest = (contrasts: number[]) =>
+      contrasts.sort((a, b) => a - b)[Math.floor(contrasts.length / 100)] ?? null
+    return { ...box, contrasts: { left: lowest(found.left), right: lowest(found.right) } }
+  }, report)
   const sharpness = await page.evaluate(() => devicePixelRatio)
   return {
-    contrast,
+    contrasts,
     left: edges.left / sharpness,
     right: edges.right / sharpness,
     top: edges.top / sharpness + y,

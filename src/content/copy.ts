@@ -5,11 +5,9 @@ export const copy = {
     backToTop: "back to top",
   },
   sky: {
-    scrubber: "Time of day",
-    hint: "Drag the sun to see today’s sky",
-    now: "Now",
-    backToNow: "Back to now",
-    visitor: "You",
+    home: "I’m in",
+    visitor: "You’re near",
+    now: "now",
   },
   connect: {
     title: "Connect",
@@ -27,7 +25,9 @@ export const copy = {
   },
   footer: {
     copyright: "© Phuong Dang",
-    weatherCredit: "Weather data by Open-Meteo.com",
-    weatherUrl: "https://open-meteo.com/",
+    credits: [
+      { text: "Weather data by Open-Meteo.com", url: "https://open-meteo.com/" },
+      { text: "Your city guessed from your IP address by GeoJS", url: "https://www.geojs.io/" },
+    ],
   },
 } as const

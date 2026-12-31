@@ -1,0 +1,32 @@
+/* The visitor's sky lies on top of the other one, up to the edge between them. */
+.sky-backdrop {
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-rows: subgrid;
+  pointer-events: none;
+}
+
+.sky-backdrop[data-side="visitor"] {
+  clip-path: inset(0 calc((1 - var(--seam)) * 100%) 0 0);
+}
+
+/* Settles early, so that the letters can be read against every part of it they reach. */
+.sky-backdrop__sky {
+  background: linear-gradient(
+    in oklab,
+    var(--sky-zenith),
+    color-mix(in oklab, var(--sky-zenith) 22%, var(--sky-middle)) 36%,
+    color-mix(in oklab, var(--sky-middle) 70%, var(--sky-horizon)) 50%,
+    color-mix(in oklab, var(--sky-middle) 20%, var(--sky-horizon)) 78%,
+    var(--sky-horizon)
+  );
+}
+
+/* Toward the sheet the ground drifts to the opposite of the text color, for depth and contrast. */
+.sky-backdrop__ground {
+  background: linear-gradient(
+    in oklab,
+    var(--sky-horizon) calc(100% - 8rem),
+    color-mix(in oklab, var(--sky-horizon), var(--sky-shade) 16%)
+  );
+}

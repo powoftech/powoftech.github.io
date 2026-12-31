@@ -2,12 +2,13 @@
  * Runs inline in <head>, so the very first paint already shows the right sky.
  * Bundled by build/inline-boot.ts. Keep its imports small.
  */
-import { applyFrame, createFrame, DARK_APPEARANCE } from "./frame"
-import { prepareOpening } from "./opening"
-import { instantAt, minutesIntoDay } from "./time"
-import { visitorMinutes } from "./visitor"
+import { profile } from "../../content/profile"
+import { applyFrame, createFrame, DARK_APPEARANCE, REDUCED_MOTION } from "./frame"
 
-const now = Date.now()
-const minutes = visitorMinutes(minutesIntoDay(now), prepareOpening(now))
 const appearance = matchMedia(DARK_APPEARANCE).matches ? "dark" : "light"
-applyFrame(createFrame(instantAt(now, minutes), 0, appearance))
+applyFrame(createFrame(Date.now(), profile.location, 0, appearance))
+
+// The page opens with the sun rising, unless it was opened at the contact links.
+if (!location.hash && !matchMedia(REDUCED_MOTION).matches) {
+  document.documentElement.dataset.opening = "rise"
+}

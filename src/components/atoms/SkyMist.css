@@ -1,0 +1,23 @@
+/*
+ * Takes the color of the horizon, which the letters are always readable against. It has to clip
+ * itself: inside a clipped box there would be nothing behind it to blur.
+ */
+.sky-mist {
+  backdrop-filter: blur(calc(var(--mist) * 14px));
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--sky-horizon) calc(var(--mist) * 92%), transparent) 45%,
+    color-mix(in srgb, var(--sky-horizon) calc(var(--mist) * 55%), transparent)
+  );
+  grid-area: 1 / 1;
+  pointer-events: none;
+  transition: --mist 1.2s ease-out;
+}
+
+.sky-mist[data-side="home"] {
+  clip-path: inset(0 0 0 calc(var(--seam) * 100%));
+}
+
+.sky-mist[data-side="visitor"] {
+  clip-path: inset(0 calc((1 - var(--seam)) * 100%) 0 0);
+}

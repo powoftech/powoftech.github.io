@@ -1,61 +1,43 @@
-import { profile } from "../../content/profile"
-import type { SunTimes } from "./astronomy"
-import { formatClock } from "./time"
-import { visitorMinutes } from "./visitor"
-import type { Conditions } from "./weather"
+import { formatMeasure, measures } from "./measures"
+import type { MeasureName, Units } from "./measures"
+import { formatClock, formatHour } from "./time"
+import type { Conditions, DayWeather } from "./weather"
 
-export interface Moment extends SunTimes {
-  minutes: number
-  /** Where the moment sits relative to now. */
-  tense: "now" | "past" | "future"
-  conditions: Conditions
-  /** Minutes that the city's clock is ahead of the visitor's. */
-  ahead: number
+const inWords = (time: string, conditions: Conditions | undefined) =>
+  conditions ? `${time}, ${conditions.description}` : time
+
+/** Such as "2:05 PM, partly cloudy". Only the time while the weather is unknown. */
+export const describeNow = (minutes: number, weather: DayWeather | null) =>
+  inWords(formatClock(minutes), weather?.current)
+
+/** Such as "2 PM, partly cloudy". */
+export const describeHour = (hour: number, { hourly }: DayWeather) =>
+  inWords(formatHour(hour), hourly[hour])
+
+interface CityWeather {
+  city: string
+  weather: DayWeather
 }
 
-/** How close, in minutes, a scrubbed time has to be to name the sunrise or sunset. */
-const NEARBY = 6
+/**
+ * What the lines in the sky show, for people who can't see them. Such as "Temperature today: 26° to
+ * 34° in Ho Chi Minh City, −1° to 7° in New York", or one hour of it.
+ */
+export function describeLines(
+  name: MeasureName,
+  hour: number | null,
+  cities: readonly CityWeather[],
+  units: Units,
+): string {
+  const { value, spokenLabel } = measures[name]
+  const format = (amount: number) => formatMeasure(name, amount, units)
 
-const { city } = profile.location
-
-const count = (amount: number, unit: string) =>
-  amount === 0 ? [] : [`${amount} ${unit}${amount === 1 ? "" : "s"}`]
-
-/** Such as "6 hours ahead of you". Empty when both clocks show the same. */
-export function describeDifference(ahead: number): string {
-  if (ahead === 0) return ""
-  const distance = Math.abs(ahead)
-  return [
-    ...count(Math.floor(distance / 60), "hour"),
-    ...count(distance % 60, "minute"),
-    ahead > 0 ? "ahead of you" : "behind you",
-  ].join(" ")
-}
-
-/** The sentence under the name. */
-export function describeMoment(moment: Moment): string {
-  const { minutes, tense, sunrise, sunset, conditions, ahead } = moment
-  const { description } = conditions
-
-  if (tense === "now") {
-    const weather = description ? ` and ${description}` : ""
-    const difference = ahead === 0 ? "" : `, ${describeDifference(ahead)}`
-    return `It’s ${formatClock(minutes)}${weather} in ${city}${difference}.`
-  }
-
-  const past = tense === "past"
-  if (Math.abs(minutes - sunrise) < NEARBY) {
-    return `The sun ${past ? "rose" : "rises"} at ${formatClock(sunrise)} in ${city}.`
-  }
-  if (Math.abs(minutes - sunset) < NEARBY) {
-    return `The sun ${past ? "set" : "sets"} at ${formatClock(sunset)} in ${city}.`
-  }
-  if (!description) return `${formatClock(minutes)} in ${city}.`
-  return `At ${formatClock(minutes)} it ${past ? "was" : "should be"} ${description} in ${city}.`
-}
-
-/** The slider's spoken value, such as "2:05 PM, raining, 8:05 AM for you". */
-export function describeSliderValue({ minutes, conditions, ahead }: Moment): string {
-  const theirs = ahead === 0 ? "" : `${formatClock(visitorMinutes(minutes, ahead))} for you`
-  return [formatClock(minutes), conditions.description, theirs].filter(Boolean).join(", ")
+  const parts = cities.map(({ city, weather }) => {
+    if (hour !== null) return `${format(value(weather.hourly[hour]!))} in ${city}`
+    const values = weather.hourly.map(value)
+    const [lowest, highest] = [format(Math.min(...values)), format(Math.max(...values))]
+    return `${lowest === highest ? lowest : `${lowest} to ${highest}`} in ${city}`
+  })
+  const time = hour === null ? "today" : `at ${formatHour(hour)}`
+  return `${spokenLabel(cities[0]!.weather.current)} ${time}: ${parts.join(", ")}`
 }

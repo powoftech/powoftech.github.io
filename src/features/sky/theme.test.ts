@@ -4,14 +4,16 @@ import { contrast, hexToOklab } from "../../lib/color"
 import { sunAt } from "./astronomy"
 import { pantone, skyColors } from "./palette"
 import type { Appearance } from "./palette"
+import { home, instantAt } from "./testing"
 import { themeFrom } from "./theme"
-import { instantAt } from "./time"
 
-const noon = Date.parse("2027-01-01T12:00:00+07:00")
 const appearances: Appearance[] = ["light", "dark"]
 
 const themeAt = (minutes: number, cloud: number, appearance: Appearance) =>
-  themeFrom(skyColors(sunAt(instantAt(noon, minutes)), cloud, appearance).horizon, appearance)
+  themeFrom(
+    skyColors(sunAt(instantAt("2027-01-01", minutes), home), cloud, appearance).horizon,
+    appearance,
+  )
 
 const hue = (hex: string) => {
   const { a, b } = hexToOklab(hex)

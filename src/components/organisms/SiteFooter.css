@@ -9,10 +9,17 @@
   padding-inline: 0.875rem;
 }
 
-.site-footer > * {
+.site-footer > p,
+.site-footer a {
   align-items: center;
   display: inline-flex;
   min-height: var(--control);
+}
+
+.site-footer__credits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
 }
 
 .site-footer a {

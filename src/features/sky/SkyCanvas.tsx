@@ -3,44 +3,68 @@ import { useEffect, useEffectEvent, useRef } from "react"
 import { useMediaQuery } from "../../lib/useMediaQuery"
 import { moonAt, siderealTime } from "./astronomy"
 import { REDUCED_MOTION } from "./frame"
+import { windStrength } from "./measures"
+import type { Effects } from "./measures"
 import { cloudColors } from "./palette"
 import { animateSky } from "./renderer/animate"
-import type { Animation } from "./renderer/animate"
-import type { Scene } from "./renderer/renderer"
-import type { Sky } from "./useSky"
+import type { Animation, StillScene } from "./renderer/animate"
+import type { Sky } from "./useSkies"
+import type { Conditions } from "./weather"
 
 import "./SkyCanvas.css"
 
-function toScene({ frame, moment }: Sky): Scene {
-  const { cloud, rain } = moment.conditions
+/** A sky, and what it is acting out. */
+export interface ActingSky {
+  sky: Sky
+  effects: Effects
+  /** The hour that is being acted out. */
+  shown: Conditions | null
+}
+
+function toScene({ sky: { frame, weather }, effects, shown }: ActingSky): StillScene {
+  const now = weather?.current
   return {
-    sun: frame.place,
-    moon: moonAt(frame.instant),
-    sidereal: siderealTime(frame.instant),
+    sun: frame.point,
+    moon: moonAt(frame.instant, frame.place),
+    latitude: frame.place.latitude,
+    sidereal: siderealTime(frame.instant, frame.place),
     darkness: frame.darkness,
-    cloud,
-    rain,
-    ...cloudColors(frame.colors, frame.darkness, rain, frame.appearance),
+    cloud: now?.cloud ?? 0,
+    rain: effects.falling ?? now?.rain ?? 0,
+    snow: shown?.snow ? 1 : 0,
+    wind: now ? windStrength(now) : 0,
+    gust: effects.lean,
+    ...cloudColors(frame.colors, frame.darkness, now?.rain ?? 0, frame.appearance),
   }
 }
 
 interface SkyCanvasProps {
-  sky: Sky
+  /** From right to left. The edge between them is `--seam`. */
+  skies: readonly ActingSky[]
 }
 
-/** Stars, moon, clouds and rain, drawn over the CSS sky. Decorative, and optional. */
-export function SkyCanvas({ sky }: SkyCanvasProps) {
+/** Stars, moon, clouds, wind and whatever falls, drawn over the CSS skies. Decorative, optional. */
+export function SkyCanvas({ skies }: SkyCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const animation = useRef<Animation>(null)
   const still = useMediaQuery(REDUCED_MOTION)
-  const readScene = useEffectEvent(() => toScene(sky))
+  const readScenes = useEffectEvent(() => skies.map(toScene))
 
   useEffect(() => {
-    animation.current = animateSky(canvas.current!, () => readScene(), still)
+    const element = canvas.current!
+    const style = getComputedStyle(element)
+    animation.current = animateSky(
+      element,
+      {
+        readEdge: () => Number(style.getPropertyValue("--seam")),
+        readScenes: () => readScenes(),
+      },
+      still,
+    )
     return () => animation.current?.stop()
   }, [still])
 
-  useEffect(() => animation.current?.redraw(), [sky])
+  useEffect(() => animation.current?.redraw())
 
   return <canvas aria-hidden="true" className="sky-canvas" ref={canvas} />
 }

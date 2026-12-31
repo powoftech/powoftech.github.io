@@ -5,18 +5,21 @@ import { devices } from "@playwright/test"
 import type { Page } from "@playwright/test"
 
 import { launch, openSite, runAll } from "./lib/browser.ts"
-import type { Weather } from "./lib/browser.ts"
+import type { Moment, Visitor } from "./lib/browser.ts"
 import { inspectText } from "./lib/pixels.ts"
 
 const email = "phuong@powoftech.me"
 const widths = [320, 375, 768, 1024, 1440]
 const schemes = ["light", "dark"] as const
-const moments: { time: string; weather: Weather }[] = [
-  { time: "03:00", weather: "clear" },
+type Scheme = (typeof schemes)[number]
+
+/** Day and night, one sky and two, with everything that can be missing. */
+const moments: (Moment & { press?: string })[] = [
+  { time: "03:00", weather: "clear", visitor: "newYork", theirs: "snow" },
   { time: "06:12", weather: "partlyCloudy" },
-  { time: "12:00", weather: "failure" },
-  { time: "17:40", weather: "rain" },
-  { time: "21:00", weather: "failure" },
+  { time: "12:00", weather: "failure", visitor: "berlin", theirs: "frost" },
+  { time: "17:40", weather: "rain", visitor: "auckland", theirs: "partlyCloudy", press: "rain" },
+  { time: "21:00", weather: "failure", visitor: "blocked" },
 ]
 
 /** Large screens, small laptops, a tablet, and phones with their toolbars showing. */
@@ -29,7 +32,7 @@ const screens: [width: number, height: number][] = [
   [390, 844],
   [390, 664],
   [360, 640],
-  [375, 553],
+  [320, 568],
 ]
 
 const browser = await launch()
@@ -55,45 +58,73 @@ async function auditAccessibility(page: Page, label: string) {
   check(`accessibility, ${label}`, violations.length === 0, details.join("; "))
 }
 
-const sentence = (page: Page) => page.locator(".sky-hero__sentence").innerText()
-const slider = (page: Page) => page.getByRole("slider", { name: "Time of day" })
-/** Waits until the sun has risen into place, so that it can be measured and grabbed. */
-const openingEnds = (page: Page) =>
-  page.waitForFunction(
-    () =>
-      document.documentElement.dataset.opening !== "travel" &&
-      document.querySelector(".sky-hero__sky")!.getAnimations().length === 0,
+/** Waits until it is clear how many skies there are, and until they have stopped moving. */
+async function skiesSettle(page: Page) {
+  await page.locator(":root[data-skies]").waitFor()
+  await page.waitForFunction(
+    () => document.querySelector(".sky-hero")!.getAnimations().length === 0,
   )
-/** Follows the opening through its CSS variables. */
-const opening = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.documentElement
-    return { kind: root.dataset.opening, sun: Number(root.style.getPropertyValue("--sun-x")) }
-  })
+}
+const pane = (page: Page, side: "home" | "visitor") =>
+  page.locator(`.sky-pane[data-side="${side}"]`)
+const numbers = (page: Page, side: "home" | "visitor") => pane(page, side).getByRole("button")
+const number = (page: Page, side: "home" | "visitor", name: string) =>
+  pane(page, side).getByRole("button", { name })
+const words = (page: Page, side: "home" | "visitor") =>
+  pane(page, side).locator(".place-weather").innerText()
+const seam = (page: Page) =>
+  page
+    .locator(".sky-hero")
+    .evaluate((hero) => Number(getComputedStyle(hero).getPropertyValue("--seam")))
+const seamReaches = (page: Page, value: number) =>
+  page.waitForFunction(
+    (wanted) => {
+      const style = getComputedStyle(document.querySelector(".sky-hero")!)
+      return Math.abs(Number(style.getPropertyValue("--seam")) - wanted) < 0.001
+    },
+    value,
+    { timeout: 4000 },
+  )
+/** Adds up everything that moved without being asked to. */
+const layoutShift = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        new PerformanceObserver((list) => {
+          const entries = list.getEntries() as (PerformanceEntry & { value: number })[]
+          resolve(entries.reduce((sum, { value }) => sum + value, 0))
+        }).observe({ type: "layout-shift", buffered: true })
+        setTimeout(() => resolve(0), 300)
+      }),
+  )
 const lefts = (page: Page, selector: string) =>
   page
     .locator(selector)
     .evaluateAll((items) => new Set(items.map((item) => item.getBoundingClientRect().left)).size)
 
 /** Layout, wording and accessibility at one width, appearance, time and weather. */
-async function auditMoment(
-  width: number,
-  colorScheme: "light" | "dark",
-  { time, weather }: (typeof moments)[number],
-) {
-  const label = `${width}px ${colorScheme} ${time} ${weather}`
-  const { page, errors, close } = await openSite(
-    browser,
-    { time, weather },
-    { viewport: { width, height: 900 }, colorScheme, reducedMotion: "reduce" },
-  )
+async function auditMoment(width: number, colorScheme: Scheme, moment: (typeof moments)[number]) {
+  const { time, weather, visitor = "nearby", press } = moment
+  const label = `${width}px ${colorScheme} ${time} ${weather} ${visitor}`
+  const { page, errors, close } = await openSite(browser, moment, {
+    viewport: { width, height: 900 },
+    colorScheme,
+    reducedMotion: "reduce",
+  })
   await page.locator(".sky-canvas[data-ready]").waitFor()
-  if (weather !== "failure")
-    await page.getByText(/ and (clear|partly cloudy|raining) in /).waitFor()
+  await skiesSettle(page)
+  const known = weather !== "failure"
+  if (known) await numbers(page, "home").first().waitFor()
 
-  const text = await sentence(page)
-  check(`sentence, ${label}`, text.startsWith("It’s") && text.endsWith("Ho Chi Minh City."), text)
-  check(`unknown weather is left out, ${label}`, weather !== "failure" || !text.includes(" and "))
+  const text = await words(page, "home")
+  check(`the city is named, ${label}`, /^I’m in\s+Ho Chi Minh City/.test(text), text)
+  check(`and has the right time, ${label}`, /\d+:\d\d [AP]M/.test(text), text)
+  check(
+    `unknown weather is left out, ${label}`,
+    (await numbers(page, "home").count()) === (known ? 4 : 0) && known === text.includes(", "),
+    text,
+  )
+  if (press) await numbers(page, "home").nth(1).click()
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -125,96 +156,384 @@ async function auditMoment(
   await close()
 }
 
-async function auditScrubbing() {
+/** The visitor's sky slides in from the left, with their own time, weather and units. */
+async function auditSecondSky(visitor: Visitor, expected: RegExp, coordinates: string) {
+  const { page, errors, requests, close } = await openSite(
+    browser,
+    { time: "14:00", weather: "clear", visitor, theirs: "snow" },
+    { viewport: { width: 1440, height: 900 } },
+  )
+  const rise = () =>
+    page.locator(".sheet").evaluate((sheet) => sheet.getAnimations().at(0)?.playState ?? "over")
+  const first = await page.evaluate(() => ({
+    skies: document.documentElement.dataset.skies,
+    opening: document.documentElement.dataset.opening,
+    rise: document.querySelector(".sheet")!.getAnimations().at(0)?.playState,
+  }))
+  if (!first.skies) {
+    check(`the sheet waits for the second sky, ${visitor}`, first.rise === "paused", first.rise)
+  }
+  check(`the sun rises first, ${visitor}`, first.opening === "rise")
+  await page.locator(".sky-hero[data-skies='two']").waitFor()
+  await seamReaches(page, 0.5)
+  check(`then the sheet rises, ${visitor}`, (await rise()) === "running")
+  const theirs = (await words(page, "visitor")).replace(/\s+/g, " ")
+  check(`their side is about them, ${visitor}`, expected.test(theirs), theirs)
+  const middle = await pane(page, "home")
+    .locator(".place-weather")
+    .evaluate((part) => part.getBoundingClientRect().left / innerWidth)
+  check(
+    `the city's words move to its side, ${visitor}`,
+    middle > 0.5 && middle < 0.55,
+    String(middle),
+  )
+  const shift = await layoutShift(page)
+  check(`nothing shifts on the way, ${visitor}`, shift < 0.0005, shift.toFixed(4))
+
+  const asked = requests.map((url) => new URL(url))
+  const places = asked
+    .filter(({ host }) => host === "api.open-meteo.com")
+    .map(({ searchParams }) => `${searchParams.get("latitude")},${searchParams.get("longitude")}`)
+  check(
+    `each service is asked only for what is needed, ${visitor}`,
+    asked.filter(({ host }) => host === "get.geojs.io").length === 1 &&
+      places.sort().join(" ") === ["10.7769,106.7009", coordinates].sort().join(" "),
+    requests.join(" "),
+  )
+  check(`no errors with two skies, ${visitor}`, errors.length === 0, errors.join("; "))
+  await page.reload()
+  await seamReaches(page, 0.5)
+  check(
+    `a second look asks nobody again, ${visitor}`,
+    requests.length === 3,
+    String(requests.length),
+  )
+  await close()
+}
+
+/** Whenever there is no telling where the visitor is, or what it is like there, one sky is enough. */
+async function auditOneSky(label: string, world: Omit<Moment, "time">, count: number) {
+  const { page, errors, close } = await openSite(browser, { time: "14:00", ...world })
+  await page.locator(":root[data-skies='one']").waitFor()
+  if (count) await numbers(page, "home").first().waitFor()
+  await page.waitForTimeout(300)
+  check(
+    `one sky when ${label}`,
+    (await seam(page)) === 0 && (await pane(page, "visitor").count()) === 0,
+  )
+  check(`with the city's numbers when ${label}`, (await numbers(page, "home").count()) === count)
+  check(`and no errors when ${label}`, errors.length === 0, errors.join("; "))
+  await close()
+}
+
+/** Pointing at a sky makes it wider, without moving anything the visitor is reaching for. */
+async function auditWidening() {
+  const { page, close } = await openSite(
+    browser,
+    { time: "14:00", weather: "clear", visitor: "berlin", theirs: "snow" },
+    { viewport: { width: 1440, height: 900 } },
+  )
+  await page.locator(".sky-hero[data-skies='two']").waitFor()
+  await seamReaches(page, 0.5)
+  const shape = () =>
+    page
+      .locator(".place-weather, .place-weather__place, .place-weather__detail, .weather-number")
+      .evaluateAll((parts) =>
+        parts.map((part) => `${part.clientWidth}x${part.clientHeight}`).join(),
+      )
+  const before = await shape()
+
+  await page.mouse.move(300, 250)
+  await seamReaches(page, 0.62)
+  check("their side gets wider under the pointer", true)
+  check("no word changes lines on the way", (await shape()) === before)
+  await page.mouse.move(1200, 250)
+  await seamReaches(page, 0.38)
+  check("so does the city's", true)
+
+  const button = (await number(page, "home", "wind").boundingBox())!
+  await page.mouse.move(button.x + 20, button.y + 20, { steps: 5 })
+  await page.waitForTimeout(300)
+  check("numbers stay put under the pointer", (await seam(page)) === 0.38, String(await seam(page)))
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.mouse.move(300, 250)
+  await page.waitForTimeout(300)
+  check("the sides hold still while a number is open", (await seam(page)) === 0.38)
+  await page.keyboard.press("Escape")
+  await page.mouse.move(700, 890)
+  await seamReaches(page, 0.5)
+  check("leaving the sky evens them out", true)
+  await close()
+}
+
+/** Touching a number draws its line for the day on both sides, and both skies act it out. */
+async function auditNumbers(width: number, height: number) {
+  const label = `${width}x${height}`
   const { page, errors, close } = await openSite(
     browser,
-    { time: "14:00", weather: "rain" },
-    { viewport: { width: 1280, height: 800 } },
-  )
-  await page.getByText("and raining in").waitFor()
-  await openingEnds(page)
-
-  const sun = (await page.locator(".sun").boundingBox())!
-  const target = 420
-  await page.mouse.move(sun.x + sun.width / 2, sun.y + sun.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(700, 300, { steps: 5 })
-  await page.mouse.move(target, 320, { steps: 5 })
-  await page.mouse.up()
-  const moved = (await page.locator(".sun").boundingBox())!
-  const distance = Math.abs(moved.x + moved.width / 2 - target)
-  check("the sun stays under the pointer", distance <= 8, `${distance.toFixed(1)}px away`)
-  const dragged = await sentence(page)
-  check("dragging changes the time", /^At \d+:\d\d AM it was raining/.test(dragged), dragged)
-
-  const back = page.getByRole("button", { name: "Back to now" })
-  await auditAccessibility(page, "while scrubbing")
-  // The build once dropped it for every browser but Safari.
-  const glass = await back.evaluate((button) => getComputedStyle(button).backdropFilter)
-  check("the button is made of glass", glass.includes("blur"), glass)
-  await back.click()
-  await page.getByText(/^It’s 2:0\d PM/).waitFor({ timeout: 5000 })
-  check("back to now returns to the present", (await back.count()) === 0)
-  check(
-    "focus moves to the sun afterwards",
-    await slider(page).evaluate((element) => element === document.activeElement),
-  )
-
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight")
-  const spoken = await slider(page).getAttribute("aria-valuetext")
-  check("arrow keys move ten minutes", spoken === "2:20 PM, raining", spoken ?? "")
-  const forecast = await sentence(page)
-  check("later times are a forecast", forecast.includes("it should be raining"), forecast)
-  await page.keyboard.press("PageDown")
-  await page.keyboard.press("ArrowLeft")
-  const earlier = await slider(page).getAttribute("aria-valuetext")
-  check("page keys move an hour", earlier === "1:10 PM, raining", earlier ?? "")
-  await page.keyboard.press("End")
-  const last = await slider(page).getAttribute("aria-valuetext")
-  check("the end key goes to the end of the day", last === "11:50 PM, raining", last ?? "")
-  await page.keyboard.press("Escape")
-  await page.getByText(/^It’s 2:0\d PM/).waitFor({ timeout: 5000 })
-  check("escape returns to the present", (await back.count()) === 0)
-  check("no errors while scrubbing", errors.length === 0, errors.join("; "))
-  await close()
-}
-
-/** At night the sun is a small ring below the horizon, further down the taller the screen. */
-async function auditNightDrag(width: number, height: number) {
-  const { page, close } = await openSite(
-    browser,
-    { time: "02:00", weather: "clear" },
-    { viewport: { width, height }, reducedMotion: "reduce" },
-  )
-  await page.getByText(" and clear in ").waitFor()
-  const ring = (await page.locator(".sun").boundingBox())!
-  // By its lowest part, where it is closest to the edge of the slider.
-  await page.mouse.move(ring.x + ring.width / 2, ring.y + ring.height - 2)
-  await page.mouse.down()
-  await page.mouse.move(width / 2, height / 3, { steps: 5 })
-  await page.mouse.up()
-  const dragged = await sentence(page)
-  check(
-    `the sun can be picked up at night, ${width}x${height}`,
-    dragged.startsWith("At 11:5"),
-    dragged,
-  )
-  await close()
-}
-
-async function auditReducedMotion() {
-  const { page, close } = await openSite(
-    browser,
-    { time: "14:00", weather: "clear" },
-    { viewport: { width: 1024, height: 800 }, reducedMotion: "reduce" },
+    { time: "14:00", weather: "clear", visitor: "newYork", theirs: "snow" },
+    { viewport: { width, height } },
   )
   await page.locator(".sky-canvas[data-ready]").waitFor()
-  await slider(page).press("Home")
-  check("scrubbing works with reduced motion", (await sentence(page)).startsWith("At 12:00 AM"))
-  await page.getByRole("button", { name: "Back to now" }).click()
-  check("return is instant with reduced motion", (await sentence(page)).startsWith("It’s 2:"))
+  await page.locator(".sky-hero[data-skies='two']").waitFor()
+  await seamReaches(page, 0.5)
+  const labels = () => page.locator(".day-line__label").allInnerTexts()
+  const effects = (side: "home" | "visitor") =>
+    pane(page, side).evaluate((element) => {
+      const read = (name: string) => Number(getComputedStyle(element).getPropertyValue(name))
+      return { level: read("--level"), lean: read("--lean"), mist: read("--mist") }
+    })
+  const settle = () =>
+    page.waitForFunction(() =>
+      [...document.querySelectorAll(".sky-pane, .sky-mist")].every(
+        (part) => part.getAnimations().length === 0,
+      ),
+    )
+
+  check(`no lines at first, ${label}`, (await labels()).length === 0)
+  await number(page, "visitor", "temperature").click()
+  await settle()
+  const pressed = await page.locator(".weather-number[aria-pressed='true']").count()
+  check(`a number is open on both sides, ${label}`, pressed === 2, String(pressed))
+  // Fahrenheit for a visitor in the United States: 2 PM and 2 AM on days around 30 and -4 °C.
+  check(
+    `the lines tell the present, ${label}`,
+    (await labels()).join() === "93° now,18° now",
+    (await labels()).join(),
+  )
+  const [hot, cold] = [await effects("home"), await effects("visitor")]
+  check(
+    `the letters fill up to the temperature, ${label}`,
+    hot.level > 0.8 && hot.level < 0.9 && cold.level > 0.15 && cold.level < 0.25,
+    `${hot.level} and ${cold.level}`,
+  )
+
+  const line = (await pane(page, "home").locator(".day-line").boundingBox())!
+  const inside = line.x >= width / 2 - 1 && line.x + line.width <= width + 1 && line.y > 0
+  check(`each line stays on its side, ${label}`, inside, JSON.stringify(line))
+  // Midnight is at 7% of the width, and 11 PM at 93%.
+  await page.mouse.move(line.x + line.width * (0.07 + (0.86 * 15) / 23), 150)
+  check(
+    `pointing reads that hour on both sides, ${label}`,
+    (await labels()).join() === "93° at 3 PM,32° at 3 PM",
+    (await labels()).join(),
+  )
+  const [mine, theirs] = [await words(page, "home"), await words(page, "visitor")]
+  check(
+    `the words follow, ${label}`,
+    mine.includes("3 PM, clear") && theirs.includes("3 PM, snowing"),
+  )
+  for (const [x, hour] of [
+    [line.x + line.width - 2, "11 PM"],
+    [2, "12 AM"],
+  ] as const) {
+    await page.mouse.move(x, 150)
+    const boxes = await page
+      .locator(".day-line__label")
+      .evaluateAll((parts) =>
+        parts.map((part) => part.getBoundingClientRect()).map(({ left, right }) => [left, right]),
+      )
+    const [home, visitor] = boxes as [[number, number], [number, number]]
+    check(
+      `labels stay on their side at ${hour}, ${label}`,
+      home[0] >= width / 2 && home[1] <= width && visitor[0] >= 0 && visitor[1] <= width / 2,
+      JSON.stringify(boxes),
+    )
+  }
+  await page.locator(".sheet").hover()
+  check(
+    `leaving goes back to now, ${label}`,
+    (await labels()).every((text) => text.endsWith("now")),
+  )
+
+  await number(page, "home", "wind").click()
+  await settle()
+  const [east, west] = [await effects("home"), await effects("visitor")]
+  check(
+    `letters lean with the wind on either side, ${label}`,
+    east.lean > 0.3 && west.lean < -0.7 && east.level === 1,
+    `${east.lean} and ${west.lean}`,
+  )
+  await number(page, "home", "humidity").click()
+  await settle()
+  const mist = await page
+    .locator(".sky-mist")
+    .evaluateAll((parts) =>
+      parts.map((part) => Number(getComputedStyle(part).getPropertyValue("--mist"))),
+    )
+  check(`mist rises in humid air, ${label}`, mist[0]! > 0.3 && mist[1]! > 0.8, mist.join())
+
+  await number(page, "home", "humidity").click()
+  check(`touching it again puts it away, ${label}`, (await labels()).length === 0)
+  await number(page, "home", "rain").click()
+  check(
+    `the sky takes up another number, ${label}`,
+    (await labels()).join() === "0% now,70% now",
+    (await labels()).join(),
+  )
+  await page.keyboard.press("Escape")
+  check(`so does Escape, ${label}`, (await labels()).length === 0)
+  check(`no errors with the numbers, ${label}`, errors.length === 0, errors.join("; "))
   await close()
+}
+
+/** What falls is as thick as its chance, and none falls at zero. Compared by how much is white. */
+async function auditFalling() {
+  const { page, close } = await openSite(
+    browser,
+    { time: "21:00", weather: "clear", visitor: "tromso", theirs: "frost" },
+    { viewport: { width: 1200, height: 800 }, reducedMotion: "reduce" },
+  )
+  await page.locator(".sky-canvas[data-ready]").waitFor()
+  await skiesSettle(page)
+  const picture = (side: "left" | "right") =>
+    page.screenshot({ clip: { x: side === "left" ? 0 : 600, y: 0, width: 600, height: 40 } })
+  await page.waitForTimeout(1200)
+  const before = [await picture("left"), await picture("right")]
+  await number(page, "home", "rain").click()
+  await page.waitForTimeout(500)
+  const after = [await picture("left"), await picture("right")]
+  check("a small chance lets something fall", !before[0]!.equals(after[0]!))
+  check("no chance lets nothing fall", before[1]!.equals(after[1]!))
+  await close()
+}
+
+/** Everything a pointer can do works from the keyboard, and is said aloud. */
+async function auditKeyboard() {
+  const { page, close } = await openSite(
+    browser,
+    { time: "14:00", weather: "clear", visitor: "berlin", theirs: "snow" },
+    { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" },
+  )
+  await skiesSettle(page)
+  await numbers(page, "home").first().waitFor()
+  const focused = () => page.evaluate(() => document.activeElement?.textContent)
+  const said = () => page.locator(".sky-hero > [aria-live]").innerText()
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  check(
+    "the numbers come after the skip link",
+    (await focused()) === "34° Temperature",
+    (await focused()) ?? "",
+  )
+  await page.keyboard.press("ArrowRight")
+  check("arrows do nothing until a number is open", (await page.locator(".day-line").count()) === 0)
+  await page.keyboard.press("Enter")
+  check(
+    "opening a number says what the lines show",
+    (await said()) === "Temperature today: 26° to 34° in Ho Chi Minh City, −8° to 0° in Berlin",
+    await said(),
+  )
+  await page.keyboard.press("ArrowRight")
+  check(
+    "arrows move through the day",
+    (await said()) === "Temperature at 3 PM: 34° in Ho Chi Minh City, 0° in Berlin",
+    await said(),
+  )
+  for (let press = 0; press < 20; press++) await page.keyboard.press("ArrowLeft")
+  check("and stop at midnight", (await said()).includes("at 12 AM"), await said())
+  check("focus stays on the number", (await focused())?.endsWith("Temperature") === true)
+  await auditAccessibility(page, "with a number open")
+  await page.keyboard.press("Escape")
+  check("escape closes it from the keyboard", (await page.locator(".day-line").count()) === 0)
+  for (let press = 0; press < 4; press++) await page.keyboard.press("Tab")
+  check(
+    "their numbers follow the city's",
+    (await focused()) === "−5° Temperature",
+    (await focused()) ?? "",
+  )
+  await close()
+}
+
+/** A finger taps, and always scrolls the page when it moves up or down. */
+async function auditTouch() {
+  const { page, close } = await openSite(
+    browser,
+    { time: "14:00", weather: "clear", visitor: "berlin", theirs: "snow" },
+    { ...devices["Pixel 7"], reducedMotion: "reduce" },
+  )
+  await skiesSettle(page)
+  await numbers(page, "home").first().waitFor()
+  const touch = await page.context().newCDPSession(page)
+  const swipe = async (from: [number, number], to: [number, number]) => {
+    const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] })
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", ...at(...from) })
+    for (let step = 1; step <= 10; step++) {
+      const [x, y] = [0, 1].map((axis) => from[axis]! + ((to[axis]! - from[axis]!) * step) / 10)
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(x!, y!) })
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await page.waitForTimeout(300)
+  }
+  const scrolls = async (label: string) => {
+    await swipe([100, 350], [100, 100])
+    check(
+      `a swipe over the sky scrolls the page ${label}`,
+      (await page.evaluate(() => scrollY)) > 100,
+    )
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.waitForTimeout(100)
+  }
+
+  await scrolls("at first")
+  check("and widens nothing", (await seam(page)) === 0.5)
+  await page.touchscreen.tap(60, 150)
+  await seamReaches(page, 0.56)
+  check("a tap widens a side", true)
+  await page.touchscreen.tap(60, 150)
+  await seamReaches(page, 0.5)
+  check("another tap evens them out", true)
+
+  await number(page, "home", "temperature").tap()
+  const labels = () => page.locator(".day-line__label").allInnerTexts()
+  await scrolls("with a number open")
+  check(
+    "and reads no other hour",
+    (await labels()).every((text) => text.endsWith("now")),
+    (await labels()).join(),
+  )
+  await page.touchscreen.tap(8, 150)
+  check(
+    "a tap reads an hour",
+    (await labels()).every((text) => text.endsWith("at 12 AM")),
+    (await labels()).join(),
+  )
+  await close()
+}
+
+async function auditOpening() {
+  const moment = { time: "14:00", weather: "clear" } as const
+  const { page, close } = await openSite(browser, moment)
+  const sky = pane(page, "home").locator(".sky-pane__sky")
+  const rising = () => sky.evaluate((element) => element.getAnimations().length > 0)
+  check("the page opens with the sun rising", await rising())
+  await page.waitForFunction(
+    () => document.querySelector(".sky-pane__sky")!.getAnimations().length === 0,
+  )
+  await numbers(page, "home").first().click()
+  await numbers(page, "home").first().click()
+  check("the sun rises only once", !(await rising()))
+  await close()
+
+  for (const [label, options, hash] of [
+    ["with reduced motion", { reducedMotion: "reduce" }, ""],
+    ["on a page opened at the contact links", {}, "#connect"],
+  ] as const) {
+    const still = await openSite(browser, { ...moment, visitor: "berlin" }, options, hash)
+    const opening = await still.page.evaluate(() => document.documentElement.dataset.opening)
+    check(`no sunrise ${label}`, opening === undefined, opening)
+    await still.page.locator(".sky-hero[data-skies='two']").waitFor()
+    if (label === "with reduced motion") {
+      check("the second sky is simply there", (await seam(still.page)) === 0.5)
+      await number(still.page, "home", "wind").click()
+      const moving = await still.page
+        .locator(".letters")
+        .evaluateAll((all) => all.some((each) => getComputedStyle(each).transform !== "none"))
+      check("and no letter leans", !moving)
+    }
+    await still.close()
+  }
 }
 
 async function auditNavigation() {
@@ -277,6 +596,7 @@ async function auditSheet() {
   await still.close()
 
   const moving = await openSite(browser, moment, { viewport })
+  await moving.page.locator(":root[data-skies]").waitFor()
   const sheet = moving.page.locator(".sheet")
   const rise = () => sheet.evaluate((element) => element.getAnimations().at(0)?.playState ?? "over")
   check("the sheet is about to rise", (await rise()) === "running")
@@ -313,91 +633,119 @@ async function auditSheet() {
 /** Scrolls from the sky to the list, and reports whether the small name ever covers the words. */
 const nameCoversWords = (page: Page) =>
   page.evaluate(async () => {
-    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
     let covered = false
     for (let top = 0; top <= document.documentElement.scrollHeight - innerHeight; top += 30) {
       scrollTo(0, top)
       // Two frames, so that the page has noticed where it is.
       for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame)
-      const words = box(".sky-hero__row > :last-child")
-      const [name, row] = [box(".sheet-handle__title"), box(".sky-hero__sentence")]
-      covered ||= name.top < Math.max(words.bottom, row.bottom)
+      const words = [...document.querySelectorAll(".place-weather")]
+      const name = document.querySelector(".sheet-handle__title")!.getBoundingClientRect()
+      covered ||= words.some((part) => name.top < part.getBoundingClientRect().bottom)
     }
     scrollTo(0, 0)
     return covered
   })
 
-/** The sky fills the screen down to the edge of the sheet, and the name spans it from side to side. */
-async function auditFirstScreen(width: number, height: number) {
-  const label = `${width}x${height}`
+/** The sky fills the screen down to the edge of the sheet, and everything on it has its place. */
+async function auditFirstScreen(width: number, height: number, visitor: Visitor) {
+  const label = `${width}x${height} ${visitor}`
   const { page, close } = await openSite(
     browser,
-    // The longest sentence there is.
-    { time: "12:50", weather: "partlyCloudy" },
-    { viewport: { width, height }, timezoneId: "Asia/Kolkata", reducedMotion: "reduce" },
+    // The longest words there are, and the widest numbers.
+    { time: "12:50", weather: "partlyCloudy", visitor, theirs: "rain" },
+    { viewport: { width, height }, reducedMotion: "reduce" },
   )
-  await page.getByText(" and partly cloudy in ").waitFor()
-  const measure = () =>
-    page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
-      const [sheet, sun, side] = [
-        box(".sheet"),
-        box(".sun"),
-        box(".sky-hero__hint, .sky-hero__return"),
-      ]
-      const sentence = document.createRange()
-      sentence.selectNodeContents(document.querySelector(".sky-hero__sentence")!)
-      return {
-        peek: Math.round(innerHeight - sheet.top),
-        title: Math.round(box("#connect").top - innerHeight),
-        gap: Math.round(sheet.top - side.bottom),
-        words: Math.min(sentence.getBoundingClientRect().top, side.top),
-        button: `${innerWidth - side.right} ${side.top}`,
-        buttonRight: innerWidth - side.right,
-        overlap:
-          sentence.getBoundingClientRect().right > side.left &&
-          side.top < box(".sky-hero__sentence").bottom,
-        sunTop: sun.top,
-        sunBottom: sun.bottom,
-        horizon: box(".sky-hero__sky").bottom,
-      }
-    })
-  const now = await measure()
+  const horizon = () =>
+    pane(page, "home")
+      .locator(".sky-pane__sky")
+      .evaluate((sky) => sky.getBoundingClientRect().bottom)
+  const early = await horizon()
+  await skiesSettle(page)
+  await numbers(page, "home").first().waitFor()
+  check(`the horizon stays put, ${label}`, Math.abs((await horizon()) - early) < 1)
+
+  const now = await page.evaluate(() => {
+    const box = (element: Element) => element.getBoundingClientRect()
+    const find = (selector: string) => box(document.querySelector(selector)!)
+    const sheet = find(".sheet")
+    const edge =
+      Number(getComputedStyle(document.querySelector(".sky-hero")!).getPropertyValue("--seam")) *
+      innerWidth
+    const tiles = [...document.querySelectorAll(".weather-number")]
+    const parts = [
+      ...document.querySelectorAll(
+        ".place-weather__place, .place-weather__detail, .weather-number",
+      ),
+    ]
+    const sideOf = (element: Element) => element.closest<HTMLElement>(".sky-pane")!.dataset.side
+    const overlaps = (first: DOMRect, second: DOMRect) =>
+      first.left < second.right - 0.5 &&
+      second.left < first.right - 0.5 &&
+      first.top < second.bottom - 0.5 &&
+      second.top < first.bottom - 0.5
+    return {
+      peek: Math.round(innerHeight - sheet.top),
+      title: Math.round(find("#connect").top - innerHeight),
+      gap: Math.round(sheet.top - Math.max(...tiles.map((tile) => box(tile).bottom))),
+      words: Math.min(
+        ...[...document.querySelectorAll(".place-weather__place")].map((part) => box(part).top),
+      ),
+      sunTop: find(".sun").top,
+      count: tiles.length,
+      lowest: Math.min(...tiles.map((tile) => box(tile).height)),
+      cramped: tiles
+        .filter((tile) => {
+          // The word is only read aloud where there is an icon.
+          const seen = [...tile.children].filter(
+            (part) => part.checkVisibility() && getComputedStyle(part).position !== "absolute",
+          )
+          const ink = {
+            left: Math.min(...seen.map((part) => box(part).left)),
+            right: Math.max(...seen.map((part) => box(part).right)),
+          }
+          const tileBox = box(tile)
+          return ink.left < tileBox.left + 2 || ink.right > tileBox.right - 2
+        })
+        .map((tile) => tile.textContent),
+      strays: parts.filter((part) => {
+        const { left, right } = box(part)
+        return sideOf(part) === "home" ? left < edge || right > innerWidth : right > edge
+      }).length,
+      collisions: parts.flatMap((part, index) =>
+        parts.slice(index + 1).filter((other) => overlaps(box(part), box(other))),
+      ).length,
+      city: [
+        ...document.querySelectorAll('.sky-pane[data-side="home"] .place-weather__place'),
+      ].every((part) => part.scrollWidth <= part.clientWidth),
+      rows: new Set(tiles.map((tile) => Math.round(box(tile).top))).size,
+    }
+  })
   const name = await inspectText(page, "name")
-  const margins = `${name.left}px and ${width - name.right}px`
   check(`the edge of the sheet shows, ${label}`, now.peek === 40, `${now.peek}px`)
   check(`the title is not cut in half, ${label}`, now.title >= 0, `${now.title}px`)
-  check(`the rise stays clear of the hint, ${label}`, now.gap >= 12, `${now.gap}px`)
+  check(`the rise stays clear of the numbers, ${label}`, now.gap >= 12, `${now.gap}px`)
   check(`the whole sun shows at noon, ${label}`, now.sunTop >= 0, `${now.sunTop}px`)
   check(
     `the name spans the screen, ${label}`,
     name.left >= 18 && Math.abs(name.left - (width - name.right)) <= 2,
-    margins,
+    `${name.left}px and ${width - name.right}px`,
   )
   check(
     `the name clears the words, ${label}`,
     name.bottom < now.words,
     `${now.words - name.bottom}px`,
   )
-  check(`the words fit side by side, ${label}`, !now.overlap)
-
-  await slider(page).press("End")
-  await page.getByText(/^At 11:50 PM/).waitFor()
-  const night = await measure()
-  check(`the horizon stays put, ${label}`, Math.abs(night.horizon - now.horizon) < 1)
   check(
-    `the sun at night clears the words, ${label}`,
-    night.sunBottom <= night.words,
-    `${(night.words - night.sunBottom).toFixed(1)}px`,
+    `all numbers show, ${label}`,
+    now.count === (visitor === "nearby" ? 4 : 8),
+    String(now.count),
   )
-  await slider(page).press("Home")
-  const early = await measure()
-  check(
-    `the way back stays in the same corner, ${label}`,
-    early.button === night.button && Math.abs(night.buttonRight - name.left) <= 4,
-    `${night.button} and ${early.button}`,
-  )
-  check(`and beside the words, ${label}`, !night.overlap && !early.overlap)
+  check(`they are easy to touch, ${label}`, now.lowest >= 44, `${now.lowest}px`)
+  check(`they fit their buttons, ${label}`, now.cramped.length === 0, now.cramped.join())
+  check(`everything stays on its side, ${label}`, now.strays === 0, String(now.strays))
+  check(`nothing overlaps, ${label}`, now.collisions === 0, String(now.collisions))
+  check(`the city's name fits, ${label}`, now.city)
+  check(`numbers line up on both sides, ${label}`, now.rows <= 2, String(now.rows))
   check(`the small name never covers the words, ${label}`, !(await nameCoversWords(page)))
 
   await page.getByRole("link", { name: "Go to contact links" }).click()
@@ -409,261 +757,60 @@ async function auditFirstScreen(width: number, height: number) {
   await page.waitForTimeout(300)
   const end = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+    const tiles = [...document.querySelectorAll(".weather-number")]
     return {
       name: getComputedStyle(document.querySelector(".sheet-handle__title")!).opacity,
       room: box("#connect").top - box(".sheet-handle__grip").bottom,
-      button: box(".sky-hero__return").bottom,
+      numbers: Math.max(...tiles.map((tile) => tile.getBoundingClientRect().bottom)),
     }
   })
   check(`the handle has turned into the name, ${label}`, end.name === "1", end.name)
   check(`the name keeps its distance from the title, ${label}`, end.room >= 12, `${end.room}px`)
-  check(`no part of the way back is left over, ${label}`, end.button <= 0, `${end.button}px`)
+  check(`no part of a number is left over, ${label}`, end.numbers <= 0, `${end.numbers}px`)
   await close()
 }
 
-/** The name and the words stay readable with the real sun, glare and clouds behind them. */
+/** The name and the words stay readable with the real sun, glare, clouds and effects behind them. */
 async function auditReading(
-  time: string,
-  weather: Weather,
-  colorScheme: "light" | "dark",
+  moment: Moment,
+  colorScheme: Scheme,
   [width, height]: (typeof screens)[number],
+  press?: string,
 ) {
   const { page, close } = await openSite(
     browser,
-    { time, weather },
+    moment,
     // Twice as sharp, so that even thin strokes have an inside.
     { viewport: { width, height }, colorScheme, deviceScaleFactor: 2, reducedMotion: "reduce" },
   )
   await page.locator(".sky-canvas[data-ready]").waitFor()
-  await page.getByText(/ and .* in /).waitFor()
+  await skiesSettle(page)
+  await numbers(page, "home").first().waitFor()
+  if (press) await number(page, "home", press).click()
   // The clouds fade in, and the sky changes color with them.
   await page.waitForTimeout(1200)
-  const name = await inspectText(page, "name")
-  const words = await inspectText(page, "sentence")
-  const label = `${time} ${weather} ${colorScheme} ${width}x${height}`
+  const two = moment.visitor !== undefined
+  const label = `${moment.time} ${moment.weather} ${moment.visitor ?? "alone"} ${press ?? "at rest"} ${colorScheme} ${width}x${height}`
   // Large text needs 3:1, and small text 4.5:1.
-  check(`the name can be read, ${label}`, name.contrast >= 3, `${name.contrast.toFixed(2)}:1`)
-  check(`so can the words, ${label}`, words.contrast >= 4.5, `${words.contrast.toFixed(2)}:1`)
-  await close()
-}
-
-/** Visitors see their own time on the path of the sun, once they reach for it. */
-async function auditVisitor(width: number, height: number) {
-  const label = `${width}x${height}`
-  const { page, errors, close } = await openSite(
-    browser,
-    { time: "14:00", weather: "clear" },
-    { viewport: { width, height }, timezoneId: "Europe/Berlin", reducedMotion: "reduce" },
-  )
-  await page.getByText(/and clear in Ho Chi Minh City, 6 hours ahead of you\.$/).waitFor()
-  const theirs = page.locator(".visitor-marker__label")
-  const shown = () =>
-    page
-      .locator(".sun-path, .visitor-marker")
-      .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).opacity).join())
-  // Longer than the fade.
-  const settle = () => page.waitForTimeout(100)
-
-  check(`the path is hidden at first, ${label}`, (await shown()) === "0,0", await shown())
-  await page.mouse.move(width / 2, 40)
-  await settle()
-  check(`pointing at the sky shows the path, ${label}`, (await shown()) === "1,1", await shown())
-  check(`the marker tells their time, ${label}`, /^You, 8:0\d AM$/.test(await theirs.innerText()))
-  await auditAccessibility(page, `with the visitor's marker, ${label}`)
-  await page.mouse.move(width / 2, height - 10)
-  await settle()
-  check(`the path hides again, ${label}`, (await shown()) === "0,0", await shown())
-
-  await page.keyboard.press("Tab")
-  await page.keyboard.press("Tab")
-  await settle()
-  check(
-    `the sun comes after the skip link, ${label}`,
-    await slider(page).evaluate((element) => element === document.activeElement),
-  )
-  check(`keyboard focus shows the path, ${label}`, (await shown()) === "1,1", await shown())
-
-  await page.keyboard.press("Home")
-  let onScreen = true
-  let inStep = true
-  for (let hour = 0; hour < 24; hour++) {
-    const { x, right, text, spoken } = await theirs.evaluate((element) => {
-      const box = element.getBoundingClientRect()
-      const input = document.querySelector("input")!
-      return {
-        x: box.x,
-        right: box.right,
-        text: element.textContent,
-        spoken: input.getAttribute("aria-valuetext"),
-      }
-    })
-    onScreen &&= x >= 0 && right <= width
-    const clock = (at: number) => `${at % 12 || 12}:00 ${at < 12 ? "AM" : "PM"}`
-    const own = clock((hour + 18) % 24)
-    inStep &&= text === `You, ${own}` && spoken === `${clock(hour)}, clear, ${own} for you`
-    await page.keyboard.press("PageUp")
-  }
-  check(`the marker keeps its distance all day, ${label}`, inStep)
-  check(`its label stays on screen all day, ${label}`, onScreen)
-  check(`no errors with a visitor from elsewhere, ${label}`, errors.length === 0, errors.join("; "))
-  await close()
-}
-
-/** On the city's own time there is nothing to compare. */
-async function auditSameTime() {
-  const { page, close } = await openSite(
-    browser,
-    { time: "14:00", weather: "clear" },
-    { timezoneId: "Asia/Bangkok", reducedMotion: "reduce" },
-  )
-  await page.getByText(/and clear in Ho Chi Minh City\.$/).waitFor()
-  check("no marker on the city's own time", (await page.locator(".visitor-marker").count()) === 0)
-  await close()
-}
-
-/** The page opens under the visitor's own sky, and plays from there to the city's. */
-async function auditJourney(timezoneId: string) {
-  const moment = { time: "14:00", weather: "clear" } as const
-  const { page, close } = await openSite(browser, moment, { timezoneId })
-  const start = await opening(page)
-  const marker = await page
-    .locator(".visitor-marker")
-    .evaluate((element) => Number((element as HTMLElement).style.getPropertyValue("--x")))
-  const sheet = page.locator(".sheet")
-  const rise = () => sheet.evaluate((element) => element.getAnimations().at(0)?.playState ?? "over")
-  check(`a journey is due, ${timezoneId}`, start.kind === "travel", start.kind)
-  check(
-    `it starts at the visitor's time, ${timezoneId}`,
-    Math.abs(start.sun - marker) < 0.03,
-    `${start.sun} and ${marker}`,
-  )
-  check(`the sheet waits for it, ${timezoneId}`, (await rise()) === "paused")
-  check(
-    `the words are about the present, ${timezoneId}`,
-    /^It’s 2:0\d PM.* hours (ahead of|behind) you\.$/.test(await sentence(page)),
-  )
-  await page.waitForFunction(() => document.documentElement.dataset.opening === "arrived")
-  const end = await opening(page)
-  check(
-    `it ends in the present, ${timezoneId}`,
-    Math.abs(end.sun - 0.6216) < 0.005 && Math.abs(end.sun - start.sun) > 0.05,
-    String(end.sun),
-  )
-  check(`then the sheet rises, ${timezoneId}`, (await rise()) === "running")
-  // Longer than the fade.
-  await page.waitForTimeout(600)
-  const path = await page.locator(".sun-path").evaluate((part) => getComputedStyle(part).opacity)
-  check(`and the path fades away, ${timezoneId}`, path === "0", path)
-  const shift = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        let total = 0
-        const observer = new PerformanceObserver((list) => {
-          for (const entry of list.getEntries())
-            total += (entry as unknown as { value: number }).value
-        })
-        observer.observe({ type: "layout-shift", buffered: true })
-        setTimeout(() => resolve(total), 100)
-      }),
-  )
-  check(`nothing shifts on the way, ${timezoneId}`, shift < 0.0005, shift.toFixed(4))
-  await slider(page).press("Home")
-  await page.getByRole("button", { name: "Back to now" }).click()
-  await page.getByText(/^It’s 2:0\d PM/).waitFor()
-  check(`it happens only once, ${timezoneId}`, (await opening(page)).kind === "arrived")
-  await close()
-
-  const eager = await openSite(browser, moment, {
-    timezoneId,
-    viewport: { width: 1280, height: 800 },
-  })
-  await slider(eager.page).waitFor()
-  await eager.page.mouse.click(640, 200)
-  check(`touching the sun ends it, ${timezoneId}`, (await opening(eager.page)).kind === "arrived")
-  const chosen = (await opening(eager.page)).sun
-  await eager.page.waitForTimeout(600)
-  check(
-    `and the sun stays where it was put, ${timezoneId}`,
-    chosen === (await opening(eager.page)).sun && Math.abs(chosen - 0.5) < 0.01,
-    String(chosen),
-  )
-  await eager.close()
-}
-
-/** Dragging with a finger moves the sun sideways, and still lets the page scroll up and down. */
-async function auditTouch() {
-  const { page, close } = await openSite(
-    browser,
-    { time: "14:00", weather: "clear" },
-    { ...devices["Pixel 7"], timezoneId: "Europe/Berlin", reducedMotion: "reduce" },
-  )
-  await page.getByText(" and clear in ").waitFor()
-  const touch = await page.context().newCDPSession(page)
-  const swipe = async (from: [number, number], to: [number, number]) => {
-    const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] })
-    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", ...at(...from) })
-    for (let step = 1; step <= 10; step++) {
-      const [x, y] = [0, 1].map((axis) => from[axis]! + ((to[axis]! - from[axis]!) * step) / 10)
-      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(x!, y!) })
-    }
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-  }
-  const center = async () => {
-    const box = (await page.locator(".sun").boundingBox())!
-    return [box.x + box.width / 2, box.y + box.height / 2] as [number, number]
-  }
-
-  const [, y] = await center()
-  await swipe(await center(), [120, y])
-  const [x] = await center()
-  check("the sun follows a finger", Math.abs(x - 120) <= 8, `${(x - 120).toFixed(1)}px away`)
-  const shown = await page.locator(".visitor-marker").evaluate((part) => part.checkVisibility())
-  check("the marker shows after a touch", shown)
-
-  const dragged = await sentence(page)
-  await page.touchscreen.tap(250, 200)
-  await page.waitForFunction(
-    (old) => document.querySelector(".sky-hero__sentence")!.textContent !== old,
-    dragged,
-  )
-  const [tapped] = await center()
-  check("the sun goes where the sky is tapped", Math.abs(tapped - 250) <= 8, `${tapped}px`)
-
-  const before = await sentence(page)
-  await swipe([200, 500], [200, 200])
-  await page.waitForTimeout(300)
-  check("a vertical swipe scrolls the page", (await page.evaluate(() => scrollY)) > 100)
-  check("and leaves the sun alone", (await sentence(page)) === before, await sentence(page))
-  await close()
-}
-
-async function auditSunrise() {
-  const moment = { time: "14:00", weather: "clear" } as const
-  const { page, close } = await openSite(browser, moment)
-  const sky = page.locator(".sky-hero__sky")
-  const rising = () => sky.evaluate((element) => element.getAnimations().length > 0)
-  check("the sun rises for a visitor on the city's time", await rising())
-  check("its opening is the sunrise", (await opening(page)).kind === "rise")
-  await openingEnds(page)
-  await slider(page).press("Home")
-  await page.getByRole("button", { name: "Back to now" }).click()
-  await page.getByText(/^It’s 2:0\d PM/).waitFor()
-  check("the sun rises only once", !(await rising()))
-  await close()
-
-  for (const [label, zone, options] of [
-    ["with reduced motion", "Europe/Berlin", { reducedMotion: "reduce" }],
-    ["with reduced motion on the city's time", "Asia/Ho_Chi_Minh", { reducedMotion: "reduce" }],
+  for (const [text, minimum] of [
+    ["name", 3],
+    ["words", 4.5],
   ] as const) {
-    const still = await openSite(browser, moment, { timezoneId: zone, ...options })
-    const { kind, sun } = await opening(still.page)
-    check(`no opening ${label}`, kind === undefined && Math.abs(sun - 0.6216) < 0.005, String(sun))
-    await still.close()
+    const { contrasts } = await inspectText(page, text)
+    const { left, right } = contrasts
+    check(
+      `the ${text} can be read, ${label}`,
+      right !== null && right >= minimum,
+      `${right?.toFixed(2)}:1`,
+    )
+    if (two)
+      check(
+        `also on their side, ${label}`,
+        left !== null && left >= minimum,
+        `${text} ${left?.toFixed(2)}:1`,
+      )
   }
-  const direct = await openSite(browser, moment, { timezoneId: "Europe/Berlin" }, "#connect")
-  const { kind } = await opening(direct.page)
-  check("no opening on a page opened at the contact links", kind === undefined, kind)
-  await direct.close()
+  await close()
 }
 
 const pageColors = (page: Page) =>
@@ -678,22 +825,38 @@ const pageColors = (page: Page) =>
   })
 
 async function auditColors() {
+  const options = {
+    viewport: { width: 1280, height: 900 },
+    colorScheme: "light",
+    reducedMotion: "reduce",
+  } as const
+  // The page goes by the city's sky, whatever the visitor's looks like.
+  const noon = await openSite(
+    browser,
+    { time: "12:00", weather: "clear", visitor: "newYork" },
+    options,
+  )
+  await skiesSettle(noon.page)
+  const atNoon = await pageColors(noon.page)
+  await noon.close()
   const { page, close } = await openSite(
     browser,
-    { time: "12:00", weather: "clear" },
-    { viewport: { width: 1280, height: 900 }, colorScheme: "light", reducedMotion: "reduce" },
+    { time: "00:00", weather: "clear", visitor: "newYork" },
+    options,
   )
-  await page.getByText(" and clear in ").waitFor()
-  const atNoon = await pageColors(page)
-  await slider(page).press("Home")
-  await page.getByText(/^At 12:00 AM/).waitFor()
-  await page.waitForTimeout(400)
+  await skiesSettle(page)
   const atMidnight = await pageColors(page)
   check(
     "the whole page follows the sky",
     atNoon.every((color, index) => color !== atMidnight[index]),
     `${atNoon.join(" ")} then ${atMidnight.join(" ")}`,
   )
+  // The build has dropped this before, which only Safari made up for.
+  const glass = await page
+    .locator(".weather-number")
+    .first()
+    .evaluate((button) => getComputedStyle(button).backdropFilter)
+  check("the numbers are made of glass", glass.includes("blur"), glass)
 
   const separatorOpacity = (row: number) =>
     page
@@ -760,7 +923,8 @@ async function auditWithoutScripts() {
   const page = await context.newPage()
   await page.goto(process.env.AUDIT_URL ?? "http://127.0.0.1:4173")
   check("name shows without scripts", await page.locator("h1").isVisible())
-  check("city shows without scripts", (await sentence(page)) === "Ho Chi Minh City, Vietnam")
+  const text = (await words(page, "home")).replace(/\s+/g, " ")
+  check("city shows without scripts", text === "I’m in Ho Chi Minh City Vietnam", text)
   const links = await page
     .locator(".contact-row__link")
     .evaluateAll((items) => items.map((item) => item.getAttribute("href")))
@@ -772,46 +936,65 @@ async function auditWithoutScripts() {
   await context.close()
 }
 
+const laptop: (typeof screens)[number] = [1440, 900]
+const phone: (typeof screens)[number] = [390, 844]
+const eachWay = (moment: Moment, press?: string) =>
+  [laptop, phone].flatMap((screen) =>
+    schemes.map((scheme) => () => auditReading(moment, scheme, screen, press)),
+  )
+
 /** Run every part, or name one: `vp run audit:browser flows`. */
 const parts = {
   flows: [
-    auditScrubbing,
-    auditReducedMotion,
-    () => auditNightDrag(1903, 1325),
-    () => auditNightDrag(1280, 720),
-    () => auditNightDrag(390, 844),
+    () => auditSecondSky("newYork", /^You’re near New York 2:00 AM, snowing 1\d° /, "40.8,-74"),
+    () => auditSecondSky("berlin", /^You’re near Berlin 8:00 AM, snowing −\d° /, "52.5,13.3"),
+    () => auditSecondSky("auckland", /^You’re near Auckland 8:00 PM, snowing −\d° /, "-36.8,174.8"),
+    // The same time, and still another sky.
+    () => auditSecondSky("hanoi", /^You’re near Hanoi 2:00 PM, snowing 0° /, "21,105.8"),
+    () => auditOneSky("the visitor is nearby", { weather: "clear", visitor: "nearby" }, 4),
+    () => auditOneSky("only the country is known", { weather: "clear", visitor: "vague" }, 4),
+    () => auditOneSky("the lookup is blocked", { weather: "clear", visitor: "blocked" }, 4),
+    () =>
+      auditOneSky(
+        "their weather is missing",
+        { weather: "clear", visitor: "berlin", theirs: "failure" },
+        4,
+      ),
+    () => auditOneSky("all weather is missing", { weather: "failure", visitor: "berlin" }, 0),
+    auditWidening,
+    () => auditNumbers(1440, 900),
+    () => auditNumbers(390, 844),
+    auditFalling,
+    auditKeyboard,
+    auditTouch,
+    auditOpening,
     auditNavigation,
     auditSheet,
     auditColors,
     auditCopying,
     auditWithoutScripts,
-    auditSunrise,
-    auditTouch,
-    auditSameTime,
-    () => auditJourney("Europe/Berlin"),
-    () => auditJourney("Pacific/Auckland"),
-    // From night to day.
-    () => auditJourney("America/New_York"),
-    () => auditVisitor(1440, 900),
-    () => auditVisitor(320, 640),
-    ...screens.map((screen) => () => auditFirstScreen(...screen)),
+    ...screens.flatMap((screen) => [
+      () => auditFirstScreen(...screen, "longName"),
+      () => auditFirstScreen(...screen, "nearby"),
+    ]),
   ],
   reading: [
-    ...(["06:12", "06:40", "12:00", "17:00", "17:20", "17:33", "21:00"] as const).flatMap((time) =>
-      (
-        [
-          [1440, 900],
-          [390, 844],
-        ] as const
-      ).flatMap((screen) => [
-        () => auditReading(time, "partlyCloudy", "light", [...screen]),
-        () => auditReading(time, "partlyCloudy", "dark", [...screen]),
-      ]),
+    ...["06:12", "06:40", "12:00", "17:00", "17:20", "17:33", "21:00"].flatMap((time) =>
+      eachWay({ time, weather: "partlyCloudy" }),
     ),
-    () => auditReading("17:33", "clear", "light", [1440, 900]),
-    () => auditReading("17:33", "clear", "light", [390, 844]),
-    () => auditReading("05:50", "rain", "light", [375, 553]),
-    () => auditReading("17:33", "rain", "light", [375, 553]),
+    // Night beside day, and their sunrise and sunset behind the letters.
+    ...eachWay({ time: "14:00", weather: "clear", visitor: "newYork", theirs: "frost" }),
+    ...eachWay({ time: "14:20", weather: "rain", visitor: "berlin", theirs: "clear" }),
+    ...eachWay({ time: "21:50", weather: "clear", visitor: "berlin", theirs: "partlyCloudy" }),
+    ...eachWay({ time: "05:50", weather: "partlyCloudy", visitor: "auckland", theirs: "clear" }),
+    // With each effect at its strongest.
+    ...["temperature", "rain", "wind", "humidity"].flatMap((press) =>
+      eachWay({ time: "17:33", weather: "rain", visitor: "newYork", theirs: "snow" }, press),
+    ),
+    () => auditReading({ time: "17:33", weather: "clear" }, "light", laptop),
+    () => auditReading({ time: "17:33", weather: "clear" }, "light", phone),
+    () => auditReading({ time: "05:50", weather: "rain" }, "light", [375, 553]),
+    () => auditReading({ time: "17:33", weather: "rain" }, "light", [375, 553]),
   ],
   moments: widths.flatMap((width) =>
     schemes.flatMap((scheme) => moments.map((moment) => () => auditMoment(width, scheme, moment))),

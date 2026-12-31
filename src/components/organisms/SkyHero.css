@@ -1,79 +1,77 @@
 /*
- * A sky that ends at the horizon, with the name standing on it, and a strip of ground below for one
- * row of text. The ground takes what it needs and the sky gets the rest of the screen.
+ * A sky that ends at the horizon, with the name standing on it, and a strip of ground below for the
+ * words. The ground takes what it needs and the sky gets the rest of the screen. Every layer covers
+ * the same two rows.
  */
 .sky-hero {
   /* Fills the screen down to the edge of the sheet, whose rounded corners overlap it. */
   --fill-screen: calc(100svh - var(--sheet-peek) + var(--sheet-radius));
   --side: max(1.25rem, 2.4cqw, env(safe-area-inset-left), env(safe-area-inset-right));
 
-  /* Toward the sheet the ground drifts to the opposite of the text color, for depth and contrast. */
-  background: linear-gradient(
-    in oklab,
-    var(--sky-horizon) calc(100% - 8rem),
-    color-mix(in oklab, var(--sky-horizon), var(--sky-shade) 16%)
-  );
-  color: var(--sky-ink);
+  /* Where the visitor's sky ends and the city's begins, and the least that either side gets. */
+  --seam: 0;
+  --narrow: 0.38;
+
+  /* The height of the words: one line each for the place and the time, then the numbers. */
+  --words: 7.75rem;
+  --columns: 4;
+
   container-type: inline-size;
   display: grid;
   /* Not a flex column: there, Chrome takes the sky's height for zero when placing the sun. */
-  grid-template: 1fr auto / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   isolation: isolate;
   min-height: max(22rem, var(--fill-screen));
   overflow: clip;
   position: relative;
-  transition: color 300ms;
+  transition: --seam 1.2s cubic-bezier(0.3, 0, 0.1, 1);
 }
 
-.sky-hero__sky,
-.sky-hero__row {
+.sky-hero[data-skies="two"] {
+  --seam: 0.5;
+}
+
+.sky-hero[data-wide] {
+  transition-duration: 800ms;
+}
+
+.sky-hero[data-wide="home"] {
+  --seam: var(--narrow);
+}
+
+.sky-hero[data-wide="visitor"] {
+  --seam: calc(1 - var(--narrow));
+}
+
+.sky-pane__sky,
+.sky-pane__words,
+.sky-canvas {
   /* From the first letter to the last, the name is 5.56 times as wide as its font size. */
   --name-width: 5.56;
   --name-lines: 1;
   --leading: 1;
   --name-left: var(--side);
   --name-size: min((100cqw - 2 * var(--side)) / var(--name-width), 44svh);
+  /* From the horizon to the top of the name, and down to where its tails have ended. */
+  --name-height: calc(((var(--name-lines) - 1) * var(--leading) + 0.735) * var(--name-size));
+  --tail-room: calc(0.24 * var(--name-size) + 0.75rem);
 }
 
 /* On an upright screen each word gets a line, which makes the letters much larger. */
 @media (max-aspect-ratio: 4/5) {
-  .sky-hero__sky,
-  .sky-hero__row {
+  .sky-pane__sky,
+  .sky-pane__words,
+  .sky-canvas {
     --name-width: 3.18;
     --name-lines: 2;
     --leading: 0.84;
     --name-size: calc((100cqw - 2 * var(--side)) / var(--name-width));
   }
-
-  .sky-hero .sunlit-name {
-    white-space: normal;
-    width: min-content;
-  }
-}
-
-.sky-hero__sky {
-  /* Up to 28% of the sky, so that the sun never touches the top. See RISE in projection.ts. */
-  --sun-size: min(clamp(5rem, 9.5cqw, 11rem), 28cqh);
-  --sun-left: calc(var(--sun-x) * 100cqw);
-  --sun-top: calc((1 - (1 - var(--sun-y)) * var(--sun-lift)) * 100cqh);
-  /* From the horizon to the top of the name. */
-  --name-height: calc(((var(--name-lines) - 1) * var(--leading) + 0.735) * var(--name-size));
-
-  /* Settles early, so that the letters can be read against every part of it they reach. */
-  background: linear-gradient(
-    in oklab,
-    var(--sky-zenith),
-    color-mix(in oklab, var(--sky-zenith) 22%, var(--sky-middle)) 36%,
-    color-mix(in oklab, var(--sky-middle) 70%, var(--sky-horizon)) 50%,
-    color-mix(in oklab, var(--sky-middle) 20%, var(--sky-horizon)) 78%,
-    var(--sky-horizon)
-  );
-  container-type: size;
-  position: relative;
 }
 
 /* Clouds and the moon thin out behind the letters. */
 .sky-hero .sky-canvas {
+  grid-area: 1 / 1 / 2 / 2;
   mask-image: linear-gradient(
     to top,
     rgb(0 0 0 / 0.3) var(--name-height),
@@ -81,39 +79,22 @@
   );
 }
 
-/*
- * The path and the visitor's marker stay out of the way until someone reaches for the sun, and for
- * as long as the sky shows another time.
- */
-.sky-hero :is(.sun-path, .visitor-marker) {
-  opacity: 0;
-  transition: opacity 400ms;
+/* Two skies can look alike, so the edge between them gets a thin line. */
+.sky-hero__edge {
+  background: #ffffff;
+  grid-area: 1 / 1 / -1 / -1;
+  opacity: calc(min(1, var(--seam) * 20) * 0.45);
+  pointer-events: none;
+  translate: calc(var(--seam) * 100cqw - 50%) 0;
+  width: 1px;
 }
 
-:root[data-scrubbing] .sky-hero :is(.sun-path, .visitor-marker),
-.sky-hero__sky:has(.day-scrubber:focus-visible) :is(.sun-path, .visitor-marker) {
-  opacity: 1;
+.sky-hero__surface {
+  grid-area: 1 / 1;
 }
 
-@media (hover: hover) {
-  .sky-hero__sky:has(.day-scrubber:hover) :is(.sun-path, .visitor-marker) {
-    opacity: 1;
-  }
-
-  /* Not for touch, where it would also answer to a finger that scrolls the page. */
-  .sky-hero__sky:has(.day-scrubber:active) .sun::before,
-  .sky-hero__sky:has(.day-scrubber:active) .sun::after {
-    scale: 1.06;
-  }
-}
-
-.sky-hero__sky:has(.day-scrubber:focus-visible) .sun {
-  outline: calc(3px / var(--shrink)) solid var(--sky-ink);
-  outline-offset: calc(5px / var(--shrink));
-}
-
-/* For visitors on the city's own time, the page opens with the sun rising. See opening.ts. */
-:root[data-opening="rise"] .sky-hero__sky {
+/* The page opens with the sun rising. See boot.ts. */
+:root[data-opening="rise"] .sky-pane[data-side="home"] .sky-pane__sky {
   animation: sun-rise 1.4s 0.2s cubic-bezier(0.25, 0.6, 0.2, 1) backwards;
 }
 
@@ -124,77 +105,31 @@
   }
 }
 
-/*
- * One row of words, with the way back to the present at its right end on every screen. It is always
- * as high as the longest sentence, so that the horizon and the button stay put while words change.
- */
-.sky-hero__row {
-  --words: var(--control);
-
-  align-items: center;
-  /* So that the height is the height of the words. */
-  box-sizing: content-box;
-  column-gap: 2rem;
-  display: flex;
-  font-size: clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem);
-  justify-content: space-between;
-  line-height: 1.4;
-  min-height: var(--words);
-  /* Above the glow of a low sun, but out of the way of the slider, which reaches down here. */
-  pointer-events: none;
-  position: relative;
-  /*
-   * On top, clears the tails of the letters, and the sun resting below the horizon at night. Below,
-   * keeps the row out of the sliver of sky that still shows once the sheet is all the way up.
-   */
-  padding: calc(max(0.24 * var(--name-size), 2.75rem) + 0.5rem) var(--side)
-    calc(var(--sheet-radius) + 1.25rem);
-}
-
-.sky-hero__sentence {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
-.sky-hero__hint {
-  flex-shrink: 0;
-  font-size: 0.9375rem;
-}
-
-.sky-hero__return {
-  --glass-ink: var(--sky-ink);
-  --glass-shade: var(--sky-shade);
-
-  flex-shrink: 0;
-  pointer-events: auto;
-}
-
-/* The longest sentence takes two lines beside the hint. */
+/* Too narrow for words under the numbers. */
 @media (max-width: 75rem) {
-  .sky-hero__row {
-    --words: max(2.8em, var(--control));
+  .sky-hero {
+    --words: 7.25rem;
   }
 }
 
-/* On phones it takes three, and the hint moves below it. The button stays beside it. */
+/* Two lines for the place, and two rows of numbers. */
+@media (max-width: 52rem) {
+  .sky-hero {
+    --words: 11.75rem;
+  }
+}
+
+/* On phones the edge moves less. */
 @media (max-width: 40rem) {
-  .sky-hero__row {
-    --hint: calc(1.4 * 0.9375rem);
-    --words: calc(4.2em + 0.5rem + var(--hint));
-
-    align-content: end;
-    align-items: end;
-    column-gap: 1rem;
-    flex-wrap: wrap;
-    row-gap: 0.5rem;
+  .sky-hero {
+    --columns: 2;
+    --narrow: 0.44;
   }
+}
 
-  .sky-hero__sentence {
-    flex: 1 1 0;
-  }
-
-  .sky-hero__hint {
-    flex-basis: 100%;
+/* There is only just enough room for two halves. */
+@media (max-width: 23rem) {
+  .sky-hero {
+    --narrow: 0.5;
   }
 }

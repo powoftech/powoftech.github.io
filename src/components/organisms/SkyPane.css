@@ -1,0 +1,78 @@
+/*
+ * Covers the whole heading, and shows only the part that is its side. Everything in it keeps its
+ * size when the edge moves, and is only carried along.
+ */
+.sky-pane {
+  /* Where the side begins, and how much of the width it has. */
+  --start: var(--seam);
+  --share: calc(1 - var(--seam));
+
+  clip-path: inset(0 0 0 calc(var(--seam) * 100%));
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-rows: subgrid;
+  pointer-events: none;
+  position: relative;
+  transition:
+    --level 1s cubic-bezier(0.3, 0.7, 0.2, 1),
+    --lean 700ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.sky-pane[data-side="visitor"] {
+  --start: 0;
+  --share: var(--seam);
+
+  clip-path: inset(0 calc((1 - var(--seam)) * 100%) 0 0);
+}
+
+.sky-pane__sky {
+  /* Up to 28% of the sky, so that the sun never touches the top. See RISE in projection.ts. */
+  --sun-size: min(clamp(5rem, 9.5cqw, 11rem), 28cqh);
+  /* The whole disc stays on its side of the edge. */
+  --sun-left: clamp(
+    var(--start) * 100cqw + var(--sun-size) / 2,
+    (var(--start) + var(--share) * var(--sun-x)) * 100cqw,
+    (var(--start) + var(--share)) * 100cqw - var(--sun-size) / 2
+  );
+  --sun-top: calc((1 - (1 - var(--sun-y)) * var(--sun-lift)) * 100cqh);
+  --sun-reach: var(--tail-room);
+
+  container-type: size;
+  position: relative;
+}
+
+/* Between the top of the screen and the top of the letters, with room for the label above it. */
+.sky-pane .day-line {
+  bottom: calc(var(--name-height) + 1.25rem);
+  left: 0;
+  position: absolute;
+  top: clamp(2.625rem, 20cqh, 3.75rem);
+  translate: calc(var(--start) * 100cqw) 0;
+  width: calc(var(--share) * 100cqw);
+}
+
+/* On a phone on its side there is hardly any sky, so the line may touch the letters. */
+@container (max-height: 14rem) {
+  .sky-pane .day-line {
+    bottom: calc(var(--name-height) - 0.25rem);
+  }
+}
+
+.sky-pane__words {
+  padding: var(--tail-room) 0 calc(var(--sheet-radius) + 1.25rem);
+  position: relative;
+}
+
+/* Always as high as the longest text, so that the horizon stays put. */
+.sky-pane .place-weather {
+  margin-inline: var(--side);
+  min-height: var(--words);
+}
+
+/*
+ * As wide as the narrower side can get, so that no word moves to another line when the edge moves.
+ */
+.sky-hero[data-skies="two"] .place-weather {
+  translate: calc(var(--start) * 100cqw) 0;
+  width: calc(100cqw * var(--narrow) - var(--side) - 0.5rem);
+}

@@ -28,11 +28,6 @@
     --fill-pressed 900ms ease-out;
 }
 
-/* While a hand is on the sun, the sky follows it exactly. */
-:root[data-scrubbing] {
-  transition: none;
-}
-
 body {
   background: var(--sheet);
   margin: 0;
@@ -101,6 +96,7 @@ svg {
   *::after,
   :root {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    /* Not just very short: Chrome can then miss what depends on a variable, such as --seam. */
+    transition: none !important;
   }
 }

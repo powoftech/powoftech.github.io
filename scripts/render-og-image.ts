@@ -9,16 +9,16 @@ const { page, close } = await openSite(
 )
 await page.addStyleTag({
   content: `
-    .sheet, .sky-hero__hint, .sky-hero__return { display: none }
-    .sky-hero { min-height: 630px }
-    .sky-hero__row { min-height: 0; padding-bottom: 40px }
-    .sky-hero__sentence { font-size: 28px; min-height: 0 }
+    .sheet, .place-weather__detail, .place-weather__numbers { display: none }
+    .sky-hero { --words: 0; min-height: 630px }
+    .sky-pane__words { padding-bottom: 40px }
+    .place-weather__place { font-size: 28px; font-weight: 500 }
   `,
 })
-await page.getByText("partly cloudy").waitFor()
+await page.getByText("partly cloudy").waitFor({ state: "attached" })
 // The clouds only start once the animated sky has loaded.
 await page.locator(".sky-canvas[data-ready]").waitFor()
-await page.locator(".sky-hero__sentence").evaluate((element) => {
+await page.locator(".place-weather__place").evaluate((element) => {
   element.textContent = "@powoftech in Ho Chi Minh City"
 })
 // Let the clouds and colors settle.

@@ -1,31 +1,49 @@
-import { profile } from "../../../content/profile"
 import { hexToRgb } from "../../../lib/color"
 import type { Moon } from "../astronomy"
-import type { Place } from "../frame"
+import type { Point } from "../frame"
 import { altitudeToY, hourAngleToX, NIGHT_SPAN, RISE } from "../projection"
 import { skyFragment, skyVertex, starFragment, starVertex } from "./shaders"
 import { stars } from "./stars.data"
 
+/** One sky at one moment. */
 export interface Scene {
-  sun: Place
+  sun: Point
   moon: Moon
+  latitude: number
   sidereal: number
   darkness: number
   cloud: number
+  /** How thickly it rains or snows, from 0 to 1. */
   rain: number
+  /** From 0 for rain to 1 for snow. */
+  snow: number
+  /** Streaks of wind, from -1 for blowing left to 1 for blowing right. */
+  gust: number
+  /** How far the wind has carried the clouds, and the streaks. */
+  drift: number
+  travel: number
   lit: string
   shade: string
+}
+
+/** A scene, and the part of the width it covers, as fractions. */
+export interface View {
+  scene: Scene
+  from: number
+  to: number
 }
 
 export interface Renderer {
   /** Matches the canvas to its size on the page. A lower quality draws fewer pixels. */
   resize: (quality: number) => void
-  draw: (scene: Scene, seconds: number) => void
+  draw: (views: readonly View[], seconds: number) => void
 }
 
 /** Keeps large, dense screens affordable. Clouds are soft enough not to need every pixel. */
 const MAX_PIXELS = 1_400_000
 const RADIANS = Math.PI / 180
+/** Degrees of sky across a width equal to the height, at which constellations keep their shape. */
+const SQUARE_SPAN = 82
 
 /**
  * Spots software rendering by name. Chrome normally declines the context by itself, but not when
@@ -83,7 +101,7 @@ async function createProgram(gl: WebGL2RenderingContext, vertex: string, fragmen
 }
 
 /**
- * Draws stars, moon, clouds and rain. Returns null where WebGL 2 is missing, or would run without
+ * Draws stars, moon, clouds and whatever falls. Returns null where WebGL 2 is missing, or would run without
  * a graphics card: drawing clouds on the processor would freeze the whole page.
  */
 export async function createRenderer(canvas: HTMLCanvasElement): Promise<Renderer | null> {
@@ -113,6 +131,51 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
 
   let density = 1
 
+  const drawView = ({ scene, from, to }: View, seconds: number) => {
+    const { height } = canvas
+    const left = Math.round(from * canvas.width)
+    const width = Math.round(to * canvas.width) - left
+    if (width <= 0) return
+    gl.viewport(left, 0, width, height)
+    gl.scissor(left, 0, width, height)
+
+    const litEdge = scene.moon.litEdge * RADIANS
+    const uniforms: Uniforms = {
+      size: [width, height],
+      left,
+      density,
+      time: seconds % 3600,
+      // A narrow sky shows fewer degrees, rather than squeezing the constellations.
+      projection: [RISE, Math.min(NIGHT_SPAN, (SQUARE_SPAN * width) / height)],
+      latitude: scene.latitude * RADIANS,
+      sidereal: scene.sidereal,
+      darkness: scene.darkness,
+      cloud: scene.cloud,
+      rain: scene.rain,
+      snow: scene.snow,
+      gust: scene.gust,
+      drift: scene.drift,
+      travel: scene.travel,
+      sun: [scene.sun.x, scene.sun.y],
+      moon: [hourAngleToX(scene.moon.hourAngle), altitudeToY(scene.moon.altitude)],
+      moonRadius: Math.max(13, Math.min(22, canvas.clientWidth * 0.018)) * density,
+      moonFraction: scene.moon.fraction,
+      // Screen y points down, and the angle is measured counterclockwise from up.
+      moonLight: [-Math.sin(litEdge), -Math.cos(litEdge)],
+      lit: hexToRgb(scene.lit),
+      shade: hexToRgb(scene.shade),
+    }
+
+    if (scene.darkness > 0) {
+      gl.bindVertexArray(starField)
+      starProgram.use(uniforms)
+      gl.drawArrays(gl.POINTS, 0, stars.length / 3)
+    }
+    gl.bindVertexArray(emptyField)
+    skyProgram.use(uniforms)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+
   return {
     resize(quality) {
       const { clientWidth, clientHeight } = canvas
@@ -121,41 +184,14 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
       density = Math.min(wanted, affordable) * quality
       canvas.width = Math.round(clientWidth * density)
       canvas.height = Math.round(clientHeight * density)
-      gl.viewport(0, 0, canvas.width, canvas.height)
     },
 
-    draw(scene, seconds) {
-      const litEdge = scene.moon.litEdge * RADIANS
-      const uniforms: Uniforms = {
-        size: [canvas.width, canvas.height],
-        density,
-        time: seconds % 3600,
-        projection: [RISE, NIGHT_SPAN],
-        latitude: profile.location.latitude * RADIANS,
-        sidereal: scene.sidereal,
-        darkness: scene.darkness,
-        cloud: scene.cloud,
-        rain: scene.rain,
-        sun: [scene.sun.x, scene.sun.y],
-        moon: [hourAngleToX(scene.moon.hourAngle), altitudeToY(scene.moon.altitude)],
-        moonRadius: Math.max(13, Math.min(22, canvas.clientWidth * 0.018)) * density,
-        moonFraction: scene.moon.fraction,
-        // Screen y points down, and the angle is measured counterclockwise from up.
-        moonLight: [-Math.sin(litEdge), -Math.cos(litEdge)],
-        lit: hexToRgb(scene.lit),
-        shade: hexToRgb(scene.shade),
-      }
-
+    draw(views, seconds) {
+      gl.disable(gl.SCISSOR_TEST)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      if (scene.darkness > 0) {
-        gl.bindVertexArray(starField)
-        starProgram.use(uniforms)
-        gl.drawArrays(gl.POINTS, 0, stars.length / 3)
-      }
-      gl.bindVertexArray(emptyField)
-      skyProgram.use(uniforms)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.enable(gl.SCISSOR_TEST)
+      for (const view of views) drawView(view, seconds)
     },
   }
 }

@@ -1,0 +1,73 @@
+/* Fills the box it is given. The label passes over anything, so it brings its own background. */
+.day-line {
+  container-type: size;
+  pointer-events: none;
+}
+
+.day-line__path {
+  animation: day-line-draw 900ms ease-out;
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+
+.day-line__path path {
+  fill: none;
+  stroke: var(--sky-ink);
+  stroke-linecap: round;
+  stroke-opacity: 0.7;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+@keyframes day-line-draw {
+  from {
+    clip-path: inset(-1rem 100% -1rem 0);
+  }
+
+  to {
+    clip-path: inset(-1rem 0 -1rem 0);
+  }
+}
+
+.day-line__dot,
+.day-line__label {
+  left: 0;
+  position: absolute;
+  top: 0;
+}
+
+.day-line__dot {
+  --size: 0.75rem;
+
+  background: var(--sky-ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2.5px var(--sky-shade);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  translate: calc(var(--x) * 100cqw) calc(var(--y) * 100cqh);
+  width: var(--size);
+}
+
+.day-line__label {
+  --width: 7.25rem;
+
+  background: var(--sky-shade);
+  border-radius: 999px;
+  color: var(--sky-ink);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.625rem;
+  text-align: center;
+  translate: clamp(0.25rem, var(--x) * 100cqw - var(--width) / 2, 100cqw - var(--width) - 0.25rem)
+    calc(var(--y) * 100cqh - 2.375rem);
+  white-space: nowrap;
+  width: var(--width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-line__path {
+    animation: none;
+  }
+}

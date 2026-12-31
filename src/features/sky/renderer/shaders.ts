@@ -1,5 +1,5 @@
 /**
- * GLSL for the sky overlay. The horizon is the bottom edge of the canvas.
+ * GLSL for one sky, drawn into a part of the canvas. The horizon is the bottom edge.
  * Colors come out premultiplied, to be laid over the CSS gradient.
  */
 
@@ -18,7 +18,8 @@ void main() {
   vec2 place = vec2(0.5 + hourAngle / projection.y, 1.0 - projection.x * altitude);
 
   gl_Position = vec4(place.x * 2.0 - 1.0, 1.0 - place.y * 2.0, 0.0, 1.0);
-  if (altitude <= 0.0) gl_Position = vec4(2.0);
+  // The view is to the south, so stars that pass north of overhead are behind it.
+  if (altitude <= 0.0 || declination > latitude) gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
   gl_PointSize = density * clamp(9.0 - star.z * 1.5, 3.6, 11.0);
 
   // Bright stars come out first, and haze swallows the ones near the horizon.
@@ -52,7 +53,9 @@ void main() {
 export const skyFragment = `#version 300 es
 precision highp float;
 uniform vec2 size, sun, moon, moonLight;
-uniform float time, cloud, rain, darkness, density, moonRadius, moonFraction;
+uniform float left, time, cloud, rain, snow, darkness, density, moonRadius, moonFraction;
+// Wind blows to the right when positive. Drift and travel are how far it has carried things.
+uniform float gust, drift, travel;
 uniform vec3 lit, shade;
 out vec4 color;
 
@@ -109,7 +112,7 @@ vec4 drawClouds(vec2 place) {
   // Clouds bunch up toward the horizon, as they do overhead.
   float depth = 1.0 / (height * 0.85 + 0.3);
   vec2 p = vec2((place.x - 0.5) * size.x / size.y * depth * 0.75, depth * 2.6);
-  p.x += time * 0.012;
+  p.x -= drift;
   float shape = billows(p);
   vec2 toSun = normalize(vec2(sun.x - place.x, place.y - sun.y) + 0.001);
   float facing = shape - billows(p + toSun * vec2(0.22, -0.22));
@@ -124,7 +127,7 @@ float drawRain(vec2 pixel) {
   float streaks = 0.0;
   for (int layer = 0; layer < 3; layer++) {
     float scale = (7.0 + float(layer) * 4.0) * density;
-    vec2 p = vec2(pixel.x + pixel.y * 0.07, pixel.y) / scale;
+    vec2 p = vec2(pixel.x - pixel.y * gust * 0.3, pixel.y) / scale;
     float column = floor(p.x);
     float seed = hash(vec2(column, float(layer) * 17.0));
     float fall = p.y / 9.0 - time * (2.6 + seed * 1.2) + seed * 40.0;
@@ -136,12 +139,51 @@ float drawRain(vec2 pixel) {
   return streaks;
 }
 
+float drawSnow(vec2 pixel) {
+  float flakes = 0.0;
+  for (int layer = 0; layer < 3; layer++) {
+    float depth = float(layer);
+    float scale = (26.0 + depth * 14.0) * density;
+    vec2 p = pixel / scale;
+    p.x -= 0.4 * sin(time * 0.7 + p.y * 0.35 + depth * 2.0);
+    p.y -= time * (1.5 - depth * 0.25) + depth * 7.3;
+    vec2 cell = floor(p);
+    float seed = hash(cell + depth * 19.0);
+    float present = step(hash(cell.yx + depth * 31.0), rain * 0.8);
+    vec2 middle = 0.5 + 0.5 * (vec2(seed, fract(seed * 57.0)) - 0.5);
+    float radius = mix(0.05, 0.1, fract(seed * 91.0));
+    flakes += present * smoothstep(radius, radius * 0.4, length(fract(p) - middle));
+  }
+  return min(flakes, 1.0) * 0.9;
+}
+
+float drawWind(vec2 pixel) {
+  float streaks = 0.0;
+  for (int layer = 0; layer < 2; layer++) {
+    float depth = float(layer);
+    float row = (30.0 + depth * 22.0) * density;
+    float line = floor(pixel.y / row);
+    float seed = hash(vec2(line, depth * 31.0 + 5.0));
+    float along = pixel.x * sign(gust) / (760.0 * density) - travel * (0.8 + seed) + seed * 17.0;
+    float present = step(hash(vec2(line, floor(along))), abs(gust) * 0.75);
+    float reach = fract(along);
+    float bend = 0.18 * sin(reach * 9.0 + seed * 6.0) + (seed - 0.5) * 0.4;
+    float stroke = smoothstep(1.3 * density / row, 0.0, abs(fract(pixel.y / row) - 0.5 - bend));
+    streaks += present * stroke * smoothstep(0.0, 0.42, reach) * smoothstep(0.46, 0.42, reach);
+  }
+  return streaks * 0.75;
+}
+
 void main() {
-  vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 pixel = vec2(gl_FragCoord.x - left, size.y - gl_FragCoord.y);
   vec2 place = pixel / size;
   color = drawMoon(pixel);
   if (cloud > 0.01) color = over(drawClouds(place), color);
-  if (rain > 0.01) color = over(vec4(drawRain(pixel)), color);
+  if (rain > 0.001) {
+    if (snow < 1.0) color = over(vec4(drawRain(pixel) * (1.0 - snow)), color);
+    if (snow > 0.0) color = over(vec4(drawSnow(pixel) * snow), color);
+  }
+  if (abs(gust) > 0.01) color = over(vec4(drawWind(pixel)), color);
   color *= smoothstep(1.0, 0.8, place.y);
 }
 `

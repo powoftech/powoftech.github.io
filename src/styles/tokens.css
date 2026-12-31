@@ -79,6 +79,32 @@
   syntax: "<number>";
 }
 
+/* The edge between two skies, from the left of the screen to the right, from 0 to 1. */
+@property --seam {
+  inherits: true;
+  initial-value: 0;
+  syntax: "<number>";
+}
+
+/* How far a sky acts out the weather. See Effects in features/sky/measures.ts. */
+@property --level {
+  inherits: true;
+  initial-value: 1;
+  syntax: "<number>";
+}
+
+@property --lean {
+  inherits: true;
+  initial-value: 0;
+  syntax: "<number>";
+}
+
+@property --mist {
+  inherits: true;
+  initial-value: 0;
+  syntax: "<number>";
+}
+
 /* Registered as colors so the sky, and the page with it, can glide between two moments. */
 @property --sky-zenith {
   inherits: true;

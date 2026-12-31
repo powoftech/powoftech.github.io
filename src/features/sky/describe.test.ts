@@ -1,51 +1,43 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { describeMoment, describeSliderValue } from "./describe"
-import type { Moment } from "./describe"
-import { formatClock, instantAt, minutesIntoDay } from "./time"
-import { clearSky } from "./weather"
+import { describeHour, describeLines, describeNow } from "./describe"
+import { unitsFor } from "./measures"
+import { day } from "./testing"
 
-const moment = (overrides: Partial<Moment> = {}): Moment => ({
-  minutes: 845,
-  tense: "now",
-  sunrise: 371,
-  sunset: 1062,
-  conditions: { cloud: 1, rain: 0.5, description: "raining" },
-  ahead: 0,
-  ...overrides,
-})
+const metric = unitsFor()
+const home = {
+  city: "Ho Chi Minh City",
+  weather: day({ chance: 0 }, (hour) => ({ temperature: 26 + hour / 3 })),
+}
+const newYork = {
+  city: "New York",
+  weather: day({ snow: true, chance: 5 }, (hour) => ({ temperature: hour / 3 - 1 })),
+}
 
-describe("describeMoment", () => {
-  it.each([
-    [moment(), "It’s 2:05 PM and raining in Ho Chi Minh City."],
-    [moment({ conditions: clearSky }), "It’s 2:05 PM in Ho Chi Minh City."],
-    [moment({ ahead: 360 }), "It’s 2:05 PM and raining in Ho Chi Minh City, 6 hours ahead of you."],
-    [moment({ tense: "past" }), "At 2:05 PM it was raining in Ho Chi Minh City."],
-    [moment({ tense: "future" }), "At 2:05 PM it should be raining in Ho Chi Minh City."],
-    [moment({ tense: "past", conditions: clearSky }), "2:05 PM in Ho Chi Minh City."],
-    [moment({ tense: "past", minutes: 370 }), "The sun rose at 6:11 AM in Ho Chi Minh City."],
-    [moment({ tense: "future", minutes: 1060 }), "The sun sets at 5:42 PM in Ho Chi Minh City."],
-  ])("writes %#", (input, expected) => {
-    expect(describeMoment(input)).toBe(expected)
-  })
-
-  it("gives the slider a short spoken value", () => {
-    expect(describeSliderValue(moment())).toBe("2:05 PM, raining")
-    expect(describeSliderValue(moment({ conditions: clearSky }))).toBe("2:05 PM")
-    expect(describeSliderValue(moment({ ahead: 360 }))).toBe("2:05 PM, raining, 8:05 AM for you")
+describe("the words next to a place", () => {
+  it("tell the time and the weather", () => {
+    expect(describeNow(845, home.weather)).toBe("2:05 PM, partly cloudy")
+    expect(describeNow(845, null)).toBe("2:05 PM")
+    expect(describeHour(14, home.weather)).toBe("2 PM, partly cloudy")
   })
 })
 
-describe("city time", () => {
-  it("does not depend on the visitor's time zone", () => {
-    const instant = Date.parse("2026-12-31T17:30:00Z")
-    expect(minutesIntoDay(instant)).toBe(30)
-    expect(instantAt(instant, 60)).toBe(Date.parse("2026-12-31T18:00:00Z"))
+describe("describeLines", () => {
+  it("gives the range of the day in each place", () => {
+    expect(describeLines("temperature", null, [home, newYork], metric)).toBe(
+      "Temperature today: 26° to 34° in Ho Chi Minh City, −1° to 7° in New York",
+    )
   })
 
-  it("formats midnight and noon as 12", () => {
-    expect(formatClock(0)).toBe("12:00 AM")
-    expect(formatClock(720)).toBe("12:00 PM")
-    expect(formatClock(1439.9)).toBe("11:59 PM")
+  it("gives one hour of it", () => {
+    expect(describeLines("temperature", 15, [home, newYork], unitsFor("US"))).toBe(
+      "Temperature at 3 PM: 88° in Ho Chi Minh City, 39° in New York",
+    )
+  })
+
+  it("doesn't repeat a value that stays the same", () => {
+    expect(describeLines("rain", null, [home], metric)).toBe(
+      "Chance of rain today: 0% in Ho Chi Minh City",
+    )
   })
 })

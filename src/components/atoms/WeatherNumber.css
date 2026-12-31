@@ -1,0 +1,73 @@
+/* An icon beside the number or, in a cell with enough room, a word below it. */
+.weather-number {
+  border-radius: 0.875rem;
+  font-size: 0.875rem;
+  gap: 0.25rem;
+  justify-content: center;
+  line-height: 1.2;
+  min-width: 0;
+  padding-inline: 0;
+  width: 100%;
+}
+
+.weather-number[aria-pressed="true"] {
+  background: var(--glass-ink);
+  color: var(--glass-shade);
+}
+
+.weather-number__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-number__unit {
+  font-size: 0.8em;
+}
+
+/* Still read aloud where only the icon shows. */
+.weather-number__label {
+  clip-path: inset(50%);
+  position: absolute;
+}
+
+/* On phones. */
+@container (max-width: 4.75rem) {
+  .weather-number {
+    font-size: 0.8125rem;
+    gap: 0.1875rem;
+  }
+
+  .weather-number > svg {
+    width: 0.75rem;
+  }
+
+  .weather-number__unit {
+    font-size: 0.75em;
+  }
+}
+
+/* Room for words. */
+
+@container (min-width: 6.25rem) {
+  .weather-number {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .weather-number > svg {
+    display: none;
+  }
+
+  .weather-number__value {
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+  }
+
+  .weather-number__label {
+    clip-path: none;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    position: static;
+  }
+}

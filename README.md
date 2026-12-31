@@ -2,9 +2,9 @@
 
 Phuong Dang's personal website: who I am, where I am, and every way to get in touch.
 
-The backdrop is the live sky over Ho Chi Minh City. The sun, moon and stars are where they really are, the clouds and rain are the city's actual weather, and the colors come from Pantone's 2027 "A Place in Space" palette, built around Aqua Splash. Drag the sun to see any other time today.
+The backdrop is the live sky over Ho Chi Minh City. The sun, moon and stars are where they really are, the clouds, rain and snow are the actual weather, and the colors come from Pantone's 2027 "A Place in Space" palette, built around Aqua Splash.
 
-Visitors in another time zone get a second, smaller sun: their own time of day, on the same path. For them the page opens under the sky of their own hour and plays from there to the one over the city.
+Visitors from elsewhere see their own sky beside it, with their own time and weather, and the two meet in the middle of the name. Touch a number and both skies act it out: the letters fill like a thermometer, rain or snow falls, wind bends the letters, mist rises. Its line for the day appears too. Point at an hour to read it.
 
 Built with React, TypeScript, Vite+ and plain CSS, and prerendered to static HTML.
 
@@ -34,15 +34,16 @@ vp run audit:browser
 vp run audit:performance
 ```
 
-The browser audit freezes the clock and uses made-up weather, so results don't depend on the time or the network. Name a part to run only that one: `flows`, `reading` or `moments`, as in `vp run audit:browser flows`. It needs a graphics card, because the animated sky doesn't start without one.
+The browser audit freezes the clock and uses made-up visitors and weather, so results don't depend on the time or the network, and nothing is sent anywhere. Name a part to run only that one: `flows`, `reading` or `moments`, as in `vp run audit:browser flows`. It needs a graphics card, because the animated sky doesn't start without one.
 
-Run the performance audit on its own. It measures the site without a graphics card, as PageSpeed Insights does; add `gpu` to measure the animated sky. Each device is measured twice, once for a visitor on the city's time and once for one from elsewhere. Reports and screenshots go to the ignored `artifacts` directory.
+Run the performance audit on its own. It measures the site without a graphics card, as PageSpeed Insights does; add `gpu` to measure the animated sky. Each device is measured twice, once with one sky and once with two. Reports and screenshots go to the ignored `artifacts` directory.
 
 ## Edit the site
 
 - Name, email, social links and location: `src/content/profile.ts`
 - Fixed text: `src/content/copy.ts`
-- The sentence under the name: `src/features/sky/describe.ts`
+- The words about the weather: `src/features/sky/describe.ts`
+- The four numbers, their units, and how strongly the sky acts them out: `src/features/sky/measures.ts`
 - Sky colors: `src/features/sky/palette.ts`
 - Every other color, and how it follows the sky: `src/features/sky/theme.ts`
 - Type and spacing: `src/styles/tokens.css`
@@ -53,16 +54,23 @@ Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city w
 
 ## How the sky works
 
-1. `boot.ts` runs inline in `<head>` and colors the sky, and the page to match, before the first paint. It also picks how the page opens; see `opening.ts`.
-2. `useSky.ts` keeps the time, weather and chosen moment, and publishes each moment as CSS variables.
-3. CSS draws the gradient, the sun, and the name standing on the horizon in front of it. This alone is a complete sky. Places in it are fractions of a box that ends at the horizon; see `projection.ts`.
-4. A small WebGL renderer adds stars, moon, clouds and rain once the page is idle. It is skipped without a graphics card, steps down on slow devices, and holds still when reduced motion is on.
+1. `boot.ts` runs inline in `<head>` and colors the city's sky, and the page to match, before the first paint.
+2. `useSkies.ts` keeps the time and weather in the city, and finds out where the visitor is once the page is idle. Within 50 km there is only one sky. The same goes for an answer that is only good for a country, or no answer at all.
+3. Each sky becomes a set of CSS variables: on the page for the city, and on its own layers for the visitor. CSS draws the gradient, the sun, and the name standing on the horizon in front of it. This alone is a complete sky. Places in it are fractions of a box that ends at the horizon; see `projection.ts`.
+4. One more variable, `--seam`, says where one sky ends and the other begins. Every layer is cut there, including the letters.
+5. A small WebGL renderer adds stars, moon, clouds, wind, rain and snow once the page is idle, both skies on one canvas. It is skipped without a graphics card, steps down on slow devices, and holds still when reduced motion is on.
+6. `useExploring.ts` knows which number, hour and side the visitor is looking into. A finger only ever taps, so that it can always scroll the page.
 
-Sky text is always pure black or white, whichever is easier to read. White letters would vanish on the white sun, so inside the disc they take the color of the sky. The rest of the page takes its hue from the sky, and its lightness from what stays readable. Tests check the contrast of both every ten minutes of the day, in light and dark, under clear and cloudy skies.
+Sky text is always pure black or white, whichever is easier to read. White letters would vanish on the white sun, so inside the disc they take the color of the sky. The rest of the page takes its hue from the sky, and its lightness from what stays readable. Tests check the contrast of the sky's text at every height of the sun, which covers any place and season, and of the page's text throughout the day. Both in light and dark, under clear and cloudy skies.
 
 ## Privacy
 
-There are no cookies or analytics. The visitor's time zone comes from the browser's own clock, without a permission prompt, and never leaves the page. Each visit asks [Open-Meteo](https://open-meteo.com/) for the city's weather, so Open-Meteo sees the visitor's IP address. The answer is kept in session storage for 15 minutes. If the request fails, the sky is shown clear.
+There are no cookies or analytics. Two other services are asked without a prompt, so both see the visitor's IP address:
+
+- [GeoJS](https://www.geojs.io/) guesses the visitor's city from that address. It says it keeps no access logs. The guess stays in session storage until the tab is closed.
+- [Open-Meteo](https://open-meteo.com/) is asked for the weather in Ho Chi Minh City, and around the visitor's city with coordinates rounded to about 11 km. Its answers are kept in session storage and used for 15 minutes.
+
+Neither gets a referrer or anything else about the visitor. The page works without them: one sky without GeoJS, and a clear one without Open-Meteo. The footer tells visitors about both.
 
 Open-Meteo's free service is for non-commercial sites, and its license requires the credit in the footer.
 
@@ -73,6 +81,7 @@ Open-Meteo's free service is for non-commercial sites, and its license requires 
 ## Credits
 
 - Weather: [Open-Meteo](https://open-meteo.com/), CC BY 4.0
+- Visitor's city: [GeoJS](https://www.geojs.io/), with GeoLite data from MaxMind
 - Icons: [Font Awesome Free 7](https://fontawesome.com/), CC BY 4.0
 - Typeface where San Francisco isn't available: [Inter](https://rsms.me/inter/), OFL 1.1
 - Sun and moon positions: [SunCalc](https://github.com/mourner/suncalc), BSD

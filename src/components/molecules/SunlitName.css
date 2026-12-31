@@ -1,14 +1,18 @@
 /*
  * Expects a sky around it that sets --name-size, --name-left and the place of the sun.
- * See SkyHero.css. Everything in em is measured from the letters in assets/name.woff2.
+ * See SkyPane.css. Everything in em is measured from the letters in assets/name.woff2.
  */
-.sunlit-name {
+.letters {
   /* From the bottom of the last line to the feet of its letters. */
   --feet: calc((var(--leading) - 1.21) / 2 * 1em + 0.241em);
   /* Room for the tails of the g's, so that the box ends where the letters do. */
   --tails: 0.1em;
+  /* From the top of the box to the top of the letters, and from there down to the level. */
+  --headroom: calc((var(--leading) - 1.21) / 2 * 1em + 0.195em);
+  --surface: calc(var(--headroom) + (1 - var(--level)) * (100% - var(--headroom)));
 
   bottom: calc((var(--feet) + var(--tails)) * -1);
+  clip-path: inset(var(--surface) -1em -1em);
   color: var(--sky-ink);
   font-family: var(--font-name);
   font-size: var(--name-size);
@@ -20,30 +24,70 @@
   padding-bottom: var(--tails);
   pointer-events: none;
   position: absolute;
+  /* The wind bends them, but their feet stay on the horizon. */
+  transform: skewX(calc(var(--lean) * -7deg));
+  transform-origin: 0 calc(100% - var(--feet) - var(--tails));
   transition: color 300ms;
   white-space: nowrap;
 }
 
-.sunlit-name__on-sun {
+.letters[data-text]::before {
+  content: attr(data-text);
+}
+
+/*
+ * The rest of the glass, above the level. The line is drawn first and the filling over it, which
+ * hides where the shapes that make up a letter overlap.
+ */
+.letters[data-outline] {
+  clip-path: inset(-1em -1em calc(100% - var(--surface)));
+  paint-order: stroke fill;
+  -webkit-text-fill-color: var(--sky-horizon);
+  -webkit-text-stroke: max(3px, 0.022em) currentColor;
+  transition: visibility 0s 900ms;
+  visibility: hidden;
+}
+
+.sky-pane[data-acting="temperature"] .letters[data-outline] {
+  transition: none;
+  visibility: visible;
+}
+
+.letters-on-sun {
   clip-path: circle(calc(var(--sun-size) / 2) at var(--sun-left) var(--sun-top));
   inset: 0;
   opacity: var(--daylight);
+  /* The sun ends at the horizon, and the tails of the letters don't. */
+  overflow: clip;
   pointer-events: none;
   position: absolute;
 }
 
-.sunlit-name__on-sun > .sunlit-name {
+.letters-on-sun > .letters {
   color: var(--sky-ink-on-sun);
-  transition: none;
 }
 
-.sunlit-name__on-sun > .sunlit-name::before {
-  content: attr(data-text);
+.letters-on-sun > .letters[data-outline] {
+  -webkit-text-fill-color: #ffffff;
+}
+
+/* On an upright screen each word gets a line. See --name-lines in SkyHero.css. */
+@media (max-aspect-ratio: 4/5) {
+  .letters {
+    white-space: normal;
+    width: min-content;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letters {
+    transform: none;
+  }
 }
 
 /* The system picks the colors here, and the sun is not drawn over them. */
 @media (forced-colors: active) {
-  .sunlit-name__on-sun {
+  .letters-on-sun {
     display: none;
   }
 }

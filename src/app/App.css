@@ -46,19 +46,16 @@
 
 /*
  * Once the page has opened, the sheet rises a little to show that it is there: after the sun has
- * risen, or the sky has arrived from the visitor's own time. On a page opened further down, it
- * waits until the visitor is back at the top.
+ * risen, and the visitor's sky has slid in if there is one. On a page opened further down, it waits
+ * until the visitor is back at the top.
  */
 @media (prefers-reduced-motion: no-preference) {
   .sheet {
-    animation: sheet-rise 1.2s 1.7s;
+    animation: sheet-rise 1.2s 1.5s;
   }
 
-  :root:is([data-opening="travel"], [data-opening="arrived"]) .sheet {
-    animation-delay: 0.3s;
-  }
-
-  :root[data-opening="travel"] .sheet,
+  /* data-skies says that it has turned out if there is a second sky. See useSkies.ts. */
+  :root:not([data-skies]) .sheet,
   .sheet[data-waiting] {
     animation-play-state: paused;
   }
