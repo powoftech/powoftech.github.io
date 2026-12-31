@@ -1,0 +1,49 @@
+/*
+ * Expects a sky around it that sets --name-size, --name-left and the place of the sun.
+ * See SkyHero.css. Everything in em is measured from the letters in assets/name.woff2.
+ */
+.sunlit-name {
+  /* From the bottom of the last line to the feet of its letters. */
+  --feet: calc((var(--leading) - 1.21) / 2 * 1em + 0.241em);
+  /* Room for the tails of the g's, so that the box ends where the letters do. */
+  --tails: 0.1em;
+
+  bottom: calc((var(--feet) + var(--tails)) * -1);
+  color: var(--sky-ink);
+  font-family: var(--font-name);
+  font-size: var(--name-size);
+  font-weight: 700;
+  /* The P starts a little way into its own box. */
+  left: calc(var(--name-left) - 0.057em);
+  letter-spacing: -0.055em;
+  line-height: var(--leading);
+  padding-bottom: var(--tails);
+  pointer-events: none;
+  position: absolute;
+  transition: color 300ms;
+  white-space: nowrap;
+}
+
+.sunlit-name__on-sun {
+  clip-path: circle(calc(var(--sun-size) / 2) at var(--sun-left) var(--sun-top));
+  inset: 0;
+  opacity: var(--daylight);
+  pointer-events: none;
+  position: absolute;
+}
+
+.sunlit-name__on-sun > .sunlit-name {
+  color: var(--sky-ink-on-sun);
+  transition: none;
+}
+
+.sunlit-name__on-sun > .sunlit-name::before {
+  content: attr(data-text);
+}
+
+/* The system picks the colors here, and the sun is not drawn over them. */
+@media (forced-colors: active) {
+  .sunlit-name__on-sun {
+    display: none;
+  }
+}

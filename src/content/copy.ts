@@ -7,7 +7,9 @@ export const copy = {
   sky: {
     scrubber: "Time of day",
     hint: "Drag the sun to see today’s sky",
+    now: "Now",
     backToNow: "Back to now",
+    visitor: "You",
   },
   connect: {
     title: "Connect",

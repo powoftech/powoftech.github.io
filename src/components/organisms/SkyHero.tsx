@@ -5,9 +5,15 @@ import { copy } from "../../content/copy"
 import { profile } from "../../content/profile"
 import { describeMoment } from "../../features/sky/describe"
 import { SkyCanvas } from "../../features/sky/SkyCanvas"
+import { startOfDay } from "../../features/sky/time"
 import { useSky } from "../../features/sky/useSky"
-import { Glass } from "../atoms/Glass"
+import { GlassButton } from "../atoms/GlassButton"
+import { Icon } from "../atoms/Icon"
+import { Sun } from "../atoms/Sun"
+import { SunPath } from "../atoms/SunPath"
+import { VisitorMarker } from "../atoms/VisitorMarker"
 import { DayScrubber } from "../molecules/DayScrubber"
+import { SunlitName } from "../molecules/SunlitName"
 
 import "./SkyHero.css"
 
@@ -30,26 +36,30 @@ export function SkyHero({ titleRef }: SkyHeroProps) {
 
   return (
     <section aria-labelledby="name" className="sky-hero">
-      {sky && <SkyCanvas sky={sky} />}
-      <DayScrubber inputRef={scrubber} sky={sky} />
-      <div className="sky-hero__text">
-        <h1 className="sky-hero__name" id="name" ref={titleRef}>
-          {profile.name}
-        </h1>
+      <div className="sky-hero__sky">
+        {sky && <SkyCanvas sky={sky} />}
+        {sky && <SunPath day={startOfDay(sky.frame.instant)} />}
+        <Sun />
+        <SunlitName ref={titleRef} />
+        {sky?.visitor && <VisitorMarker {...sky.visitor} />}
+        {sky && <DayScrubber ref={scrubber} sky={sky} />}
+      </div>
+      <div className="sky-hero__row">
         {/* A new sentence is a new element, so its different width never counts as a shift. */}
         <p className="sky-hero__sentence" key={sentence}>
           {sentence}
         </p>
-        <div className="sky-hero__action">
-          {sky &&
-            (sky.live ? (
-              <p>{copy.sky.hint}</p>
-            ) : (
-              <Glass as="button" className="sky-hero__return" onClick={handleReturn} type="button">
-                {copy.sky.backToNow}
-              </Glass>
-            ))}
-        </div>
+        {sky?.live && <p className="sky-hero__hint">{copy.sky.hint}</p>}
+        {sky && !sky.live && (
+          <GlassButton
+            aria-label={copy.sky.backToNow}
+            className="sky-hero__return"
+            onClick={handleReturn}
+          >
+            <Icon name="return" size={15} />
+            {copy.sky.now}
+          </GlassButton>
+        )}
       </div>
     </section>
   )

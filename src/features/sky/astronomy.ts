@@ -13,6 +13,12 @@ export interface Sun {
   rising: boolean
 }
 
+/** In minutes since the city's midnight. */
+export interface SunTimes {
+  sunrise: number
+  sunset: number
+}
+
 export interface Moon {
   altitude: number
   /** Degrees from the meridian: negative in the east, positive in the west. */
@@ -29,8 +35,7 @@ export function sunAt(instant: number): Sun {
   return { altitude, rising: altitudeAt(instant + 60_000) > altitude }
 }
 
-/** Sunrise and sunset in minutes since the city's midnight. */
-export function sunTimes(instant: number): { sunrise: number; sunset: number } {
+export function sunTimes(instant: number): SunTimes {
   const times = getTimes(new Date(instant), latitude, longitude, 0, utcOffsetMinutes)
   // The sun rises and sets every day this close to the equator, so neither can be null.
   return {

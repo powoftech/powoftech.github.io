@@ -1,49 +1,114 @@
 .sheet-handle {
+  --bar-width: 2.5rem;
+  --bar-height: 0.3125rem;
+
   border-radius: inherit;
   display: flex;
   height: var(--control);
   inset: 0 0 auto;
   justify-content: center;
-  padding-top: 0.75rem;
   position: absolute;
-  transition:
-    opacity 200ms,
-    visibility 200ms;
 }
 
-.sheet-handle__bar {
+/*
+ * As large as the button from the start, so that nothing has to move when it appears. At first only
+ * the bar is drawn in the middle of it, which puts that 0.75rem below the edge.
+ */
+.sheet-handle__grip {
+  align-items: center;
+  display: flex;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  height: var(--control);
+  isolation: isolate;
+  padding-inline: 1.25rem;
+  pointer-events: none;
+  position: relative;
+  transition: translate 450ms var(--ease);
+  translate: 0 calc(0.75rem + (var(--bar-height) - var(--control)) / 2);
+  white-space: nowrap;
+}
+
+.sheet-handle__grip::before {
   background: var(--label-secondary);
   border-radius: 999px;
-  height: 0.3125rem;
+  content: "";
+  inset: calc((100% - var(--bar-height)) / 2) calc((100% - var(--bar-width)) / 2);
+  position: absolute;
   transition:
-    background-color 200ms,
-    scale 300ms var(--ease);
-  width: 2.5rem;
+    background-color 300ms,
+    inset 450ms var(--ease);
+  z-index: -1;
+}
+
+.sheet-handle__title {
+  opacity: 0;
+  transition:
+    opacity 150ms,
+    visibility 150ms;
+  visibility: hidden;
+}
+
+/* The edge itself is above the screen or on its way there, so from here only the button counts. */
+.sheet-handle[data-raised] {
+  pointer-events: none;
+}
+
+.sheet-handle[data-raised] .sheet-handle__grip {
+  pointer-events: auto;
+  translate: 0 0.625rem;
+}
+
+.sheet-handle[data-raised] .sheet-handle__grip::before {
+  background: var(--fill);
+  inset: 0;
+}
+
+.sheet-handle[data-raised] .sheet-handle__title {
+  opacity: 1;
+  transition-delay: 120ms;
+  visibility: visible;
 }
 
 @media (hover: hover) {
-  .sheet-handle:hover .sheet-handle__bar {
+  .sheet-handle:not([data-raised]):hover {
+    --bar-width: 3.25rem;
+  }
+
+  .sheet-handle:not([data-raised]):hover .sheet-handle__grip::before {
     background: var(--label);
-    scale: 1.3 1;
+  }
+
+  .sheet-handle[data-raised]:hover .sheet-handle__grip::before {
+    background: var(--fill-pressed);
   }
 }
 
-.sheet-handle:active .sheet-handle__bar {
+.sheet-handle:not([data-raised]):active .sheet-handle__grip::before {
   background: var(--accent);
 }
 
-/* The bar carries the focus ring, because the edge itself runs off both sides of the screen. */
+.sheet-handle[data-raised]:active .sheet-handle__grip {
+  scale: 0.97;
+}
+
+/* The grip carries the focus ring, because the edge itself runs off both sides of the screen. */
 .sheet-handle:focus-visible {
   outline: none;
 }
 
-.sheet-handle:focus-visible .sheet-handle__bar {
+.sheet-handle:focus-visible .sheet-handle__grip::before {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
 
 @media (forced-colors: active) {
-  .sheet-handle__bar {
+  .sheet-handle__grip::before {
     background: LinkText;
+  }
+
+  .sheet-handle[data-raised] .sheet-handle__grip::before {
+    background: Canvas;
+    border: 1px solid LinkText;
   }
 }

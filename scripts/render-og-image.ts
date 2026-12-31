@@ -4,16 +4,15 @@ import { launch, openSite } from "./lib/browser.ts"
 const browser = await launch()
 const { page, close } = await openSite(
   browser,
-  { time: "17:30", weather: "partlyCloudy" },
-  { viewport: { width: 1200, height: 630 }, colorScheme: "light" },
+  { time: "17:33", weather: "partlyCloudy" },
+  { viewport: { width: 1200, height: 630 }, colorScheme: "light", reducedMotion: "reduce" },
 )
 await page.addStyleTag({
   content: `
-    .top-bar, .sheet, .sky-hero__action, .day-scrubber__arc { display: none }
+    .sheet, .sky-hero__hint, .sky-hero__return { display: none }
     .sky-hero { min-height: 630px }
-    .sky-hero__text { padding-bottom: 56px }
-    .sky-hero__name { font-size: 102px }
-    .sky-hero__sentence { font-size: 26px; margin-top: 14px }
+    .sky-hero__row { min-height: 0; padding-bottom: 40px }
+    .sky-hero__sentence { font-size: 28px; min-height: 0 }
   `,
 })
 await page.getByText("partly cloudy").waitFor()

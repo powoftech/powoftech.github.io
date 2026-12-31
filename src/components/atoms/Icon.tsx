@@ -3,6 +3,7 @@ import { faGitlab } from "@fortawesome/free-brands-svg-icons/faGitlab"
 import { faLinkedin } from "@fortawesome/free-brands-svg-icons/faLinkedin"
 import { faXTwitter } from "@fortawesome/free-brands-svg-icons/faXTwitter"
 import { faCopy } from "@fortawesome/free-regular-svg-icons/faCopy"
+import { faArrowRotateLeft } from "@fortawesome/free-solid-svg-icons/faArrowRotateLeft"
 import { faArrowUpRightFromSquare } from "@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare"
 import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck"
 import { faCircleExclamation } from "@fortawesome/free-solid-svg-icons/faCircleExclamation"
@@ -17,6 +18,7 @@ const icons = {
   gitlab: faGitlab,
   linkedin: faLinkedin,
   mail: faEnvelope,
+  return: faArrowRotateLeft,
   x: faXTwitter,
 } as const
 

@@ -11,6 +11,7 @@ const moment = (overrides: Partial<Moment> = {}): Moment => ({
   sunrise: 371,
   sunset: 1062,
   conditions: { cloud: 1, rain: 0.5, description: "raining" },
+  ahead: 0,
   ...overrides,
 })
 
@@ -18,6 +19,7 @@ describe("describeMoment", () => {
   it.each([
     [moment(), "It’s 2:05 PM and raining in Ho Chi Minh City."],
     [moment({ conditions: clearSky }), "It’s 2:05 PM in Ho Chi Minh City."],
+    [moment({ ahead: 360 }), "It’s 2:05 PM and raining in Ho Chi Minh City, 6 hours ahead of you."],
     [moment({ tense: "past" }), "At 2:05 PM it was raining in Ho Chi Minh City."],
     [moment({ tense: "future" }), "At 2:05 PM it should be raining in Ho Chi Minh City."],
     [moment({ tense: "past", conditions: clearSky }), "2:05 PM in Ho Chi Minh City."],
@@ -30,6 +32,7 @@ describe("describeMoment", () => {
   it("gives the slider a short spoken value", () => {
     expect(describeSliderValue(moment())).toBe("2:05 PM, raining")
     expect(describeSliderValue(moment({ conditions: clearSky }))).toBe("2:05 PM")
+    expect(describeSliderValue(moment({ ahead: 360 }))).toBe("2:05 PM, raining, 8:05 AM for you")
   })
 })
 

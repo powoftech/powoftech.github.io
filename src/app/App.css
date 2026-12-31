@@ -10,13 +10,11 @@
 }
 
 /*
- * Tall windows have room for the name and the whole list together. Anywhere else the list gets a
- * screen of its own, so that scrolling down never comes to rest with the name cut in half.
+ * The list gets a screen of its own, so that scrolling down never comes to rest with the name cut
+ * in half.
  */
-@media (max-width: 40rem) or (max-height: 55rem) {
-  #root {
-    min-height: calc(100svh - var(--sheet-peek) + 100lvh - 1rem);
-  }
+#root {
+  min-height: calc(100svh - var(--sheet-peek) + 100lvh - 1rem);
 }
 
 /* Marks how far down the page still counts as the first screen. */
@@ -28,31 +26,39 @@
 
 /*
  * A sheet that rests at the bottom of the sky and slides up over it. Before scrolling, only its
- * edge shows. The title starts far enough down that it is never cut in half by the screen.
+ * edge shows. The title starts far enough down that it is never cut in half by the screen, and that
+ * the handle has room to turn into a button.
  */
 .sheet {
   background: var(--sheet);
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  display: flex;
+  flex-direction: column;
   margin-top: calc(var(--sheet-radius) * -1);
-  padding-top: clamp(var(--sheet-peek) + 1rem, 7vh, 4.5rem);
+  padding-top: 4.5rem;
   position: relative;
 }
 
-.sheet__edge {
-  height: 1px;
-  inset: 0 0 auto;
-  position: absolute;
+/* Spare room on a tall screen goes above and below the list alike. */
+.sheet > .column {
+  margin-block: auto;
 }
 
 /*
- * Shortly after arriving, the sheet rises once to show that it is there. On a page opened further
- * down, it waits until the visitor is back at the top.
+ * Once the page has opened, the sheet rises a little to show that it is there: after the sun has
+ * risen, or the sky has arrived from the visitor's own time. On a page opened further down, it
+ * waits until the visitor is back at the top.
  */
 @media (prefers-reduced-motion: no-preference) {
   .sheet {
-    animation: sheet-rise 1.2s 1.4s;
+    animation: sheet-rise 1.2s 1.7s;
   }
 
+  :root:is([data-opening="travel"], [data-opening="arrived"]) .sheet {
+    animation-delay: 0.3s;
+  }
+
+  :root[data-opening="travel"] .sheet,
   .sheet[data-waiting] {
     animation-play-state: paused;
   }
@@ -72,12 +78,6 @@
   100% {
     translate: 0;
   }
-}
-
-/* The handle has done its job once the name is in the bar, which comes to rest on top of it. */
-.top-bar[data-shown] ~ main .sheet-handle {
-  opacity: 0;
-  visibility: hidden;
 }
 
 .column {

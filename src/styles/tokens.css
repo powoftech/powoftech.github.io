@@ -61,6 +61,24 @@
   src: local("Roboto Bold"), local("Roboto");
 }
 
+/*
+ * Only the letters of the name, so that it is exactly as wide on every device. Preloaded in
+ * index.html. Made by scripts/subset-name-font.ts.
+ */
+@font-face {
+  font-display: block;
+  font-family: "Inter Name";
+  font-weight: 700;
+  src: url("../assets/name.woff2") format("woff2");
+}
+
+/* How far the sun has risen to its place when the page opens, from 0 to 1. */
+@property --sun-lift {
+  inherits: true;
+  initial-value: 1;
+  syntax: "<number>";
+}
+
 /* Registered as colors so the sky, and the page with it, can glide between two moments. */
 @property --sky-zenith {
   inherits: true;
@@ -128,6 +146,7 @@
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Inter Stand-in Windows",
     "Inter Stand-in Android", system-ui, sans-serif;
+  --font-name: "Inter Name", var(--font-sans);
 
   /* The page at noon, until the boot script colors it by the sky. See features/sky/theme.ts. */
   --sheet: light-dark(#f2fbfb, #0e1c1c);
@@ -141,10 +160,12 @@
   /* Defaults for the sky until the boot script runs, or if scripts are off. */
   --sky-ink: #000000;
   --sky-shade: #ffffff;
+  --sky-ink-on-sun: #000000;
   --sun-x: 0.5;
-  --sun-y: 0.2;
+  --sun-y: 0.3;
   --daylight: 1;
   --sunshine: 1;
+  --glare: 1;
 
   --gutter: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
   --column: 42rem;
@@ -152,7 +173,6 @@
   /* How much of the sheet shows below the sky before scrolling. */
   --sheet-peek: 2.5rem;
   --control: 2.75rem;
-  --bar-top: max(0.75rem, env(safe-area-inset-top));
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }

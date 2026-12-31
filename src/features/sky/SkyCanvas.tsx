@@ -14,8 +14,7 @@ import "./SkyCanvas.css"
 function toScene({ frame, moment }: Sky): Scene {
   const { cloud, rain } = moment.conditions
   return {
-    sunX: frame.sunX,
-    sunY: frame.sunY,
+    sun: frame.place,
     moon: moonAt(frame.instant),
     sidereal: siderealTime(frame.instant),
     darkness: frame.darkness,

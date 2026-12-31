@@ -1,0 +1,44 @@
+/* Expects a sky around it that sets --sun-size, --sun-left and --sun-top. See SkyHero.css. */
+.sun {
+  /*
+   * At night only a small ring is left, so that it can still be found and moved. It is scaled
+   * rather than resized, because a new size would count as a shift in layout.
+   */
+  --shrink: calc(0.3 + 0.7 * var(--daylight));
+
+  border-radius: 50%;
+  color: var(--sky-ink);
+  height: var(--sun-size);
+  left: 0;
+  margin: calc(var(--sun-size) / -2);
+  position: absolute;
+  scale: var(--shrink);
+  top: 0;
+  translate: var(--sun-left) var(--sun-top);
+  width: var(--sun-size);
+}
+
+.sun::before,
+.sun::after {
+  border-radius: 50%;
+  content: "";
+  inset: 0;
+  position: absolute;
+  transition: scale 350ms var(--ease);
+}
+
+/* Veiled behind cloud, and brightest in a clear sky. */
+.sun::before {
+  --light: calc(var(--sunshine) * var(--glare) * 100%);
+
+  background: #ffffff;
+  box-shadow:
+    0 0 4rem 1rem color-mix(in srgb, #ffffff calc(var(--light) * 0.7), transparent),
+    0 0 12rem 5rem color-mix(in srgb, #ffffff calc(var(--light) * 0.34), transparent);
+  opacity: calc(var(--daylight) * (0.72 + 0.28 * var(--sunshine)));
+}
+
+.sun::after {
+  border: calc(2px / var(--shrink)) solid currentColor;
+  opacity: calc((1 - var(--daylight)) * 0.75);
+}

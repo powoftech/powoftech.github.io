@@ -1,111 +1,39 @@
-/* Fills the hero. Its size is the unit for placing the sun. */
-.day-scrubber {
-  color: var(--sky-ink);
-  container-type: size;
-  inset: 0;
-  position: absolute;
-}
-
-.day-scrubber__arc {
-  height: 100%;
-  inset: 0;
-  opacity: 0.34;
-  position: absolute;
-  transition: opacity 300ms;
-  width: 100%;
-}
-
-.day-scrubber__arc path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  vector-effect: non-scaling-stroke;
-}
-
-.day-scrubber:hover .day-scrubber__arc,
-.day-scrubber:focus-within .day-scrubber__arc {
-  opacity: 0.7;
-}
-
-.day-scrubber__horizon {
-  background: linear-gradient(
-    to right,
-    transparent,
-    currentColor 18%,
-    currentColor 82%,
-    transparent
-  );
-  height: 1px;
-  inset-inline: 0;
-  opacity: 0.3;
-  position: absolute;
-}
-
-.day-scrubber__sun {
-  --size: clamp(2.5rem, 2rem + 1.4vw, 3.5rem);
-
-  background: #ffffff;
-  border-radius: 50%;
-  box-shadow:
-    0 0 2.5rem 0.75rem color-mix(in srgb, #ffffff calc(var(--sunshine) * 80%), transparent),
-    0 0 7rem 3rem color-mix(in srgb, #ffffff calc(var(--sunshine) * 38%), transparent);
-  height: var(--size);
-  left: 0;
-  margin: calc(var(--size) / -2);
-  /* Dim below the horizon, veiled behind cloud, and never so faint that it can't be found. */
-  opacity: calc(0.32 + 0.38 * var(--daylight) + 0.3 * var(--sunshine));
-  position: absolute;
-  top: 0;
-  transition: scale 350ms var(--ease);
-  translate: calc(var(--sun-x) * 100cqw) calc(var(--sun-y) * 100cqh);
-  width: var(--size);
-}
-
 /*
- * The real control: a native slider laid invisibly over the arc. It overhangs the arc by half a
- * thumb on each side, so the middle of its thumb always sits exactly on the sun.
+ * Reaches from the top of the sky past the ring that the sun leaves below the horizon at night. It
+ * overhangs its ends by half a thumb, so the middle of the thumb always sits exactly on the sun.
  */
-.day-scrubber__input {
-  --thumb: 3.5rem;
+.day-scrubber {
+  --thumb: max(var(--sun-size), 3.5rem);
 
   appearance: none;
   background: none;
   cursor: grab;
-  height: 62%;
-  left: calc(var(--inset) * 100% - var(--thumb) / 2);
+  height: calc((1 + var(--dip)) * 100% + 1.75rem);
+  left: calc(var(--edge) * 100% - var(--thumb) / 2);
   margin: 0;
   opacity: 0;
   position: absolute;
-  top: 8%;
+  top: 0;
   touch-action: pan-y;
-  width: calc((1 - 2 * var(--inset)) * 100% + var(--thumb));
+  width: calc((1 - 2 * var(--edge)) * 100% + var(--thumb));
 }
 
-.day-scrubber__input::-webkit-slider-runnable-track {
+.day-scrubber::-webkit-slider-runnable-track {
   height: 100%;
 }
 
-.day-scrubber__input::-webkit-slider-thumb {
+.day-scrubber::-webkit-slider-thumb {
   appearance: none;
   height: 100%;
   width: var(--thumb);
 }
 
-.day-scrubber__input::-moz-range-thumb {
+.day-scrubber::-moz-range-thumb {
   border: 0;
   height: 100%;
   width: var(--thumb);
 }
 
-.day-scrubber__input:active {
+.day-scrubber:active {
   cursor: grabbing;
-}
-
-.day-scrubber:has(input:active) .day-scrubber__sun {
-  scale: 1.18;
-}
-
-.day-scrubber:has(input:focus-visible) .day-scrubber__sun {
-  outline: 3px solid currentColor;
-  outline-offset: 5px;
 }

@@ -34,13 +34,17 @@ export interface Moment {
   weather: Weather
 }
 
-/** Opens the site at a chosen moment, without touching the real weather service. */
+/**
+ * Opens the site at a chosen moment, without touching the real weather service. The visitor is on
+ * the city's own time unless `timezoneId` says otherwise.
+ */
 export async function openSite(
   browser: Browser,
   { time, weather }: Moment,
   options: BrowserContextOptions = {},
+  hash = "",
 ): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const context = await browser.newContext(options)
+  const context = await browser.newContext({ timezoneId: "Asia/Ho_Chi_Minh", ...options })
   context.setDefaultTimeout(8000)
   const page = await context.newPage()
   const errors: string[] = []
@@ -56,7 +60,7 @@ export async function openSite(
     const values = weathers[weather]
     return values ? route.fulfill({ json: weatherResponse(values) }) : route.abort()
   })
-  await page.goto(siteUrl, { waitUntil: "load" })
+  await page.goto(siteUrl + hash, { waitUntil: "load" })
   return { page, errors, close: () => context.close() }
 }
 

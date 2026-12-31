@@ -39,5 +39,9 @@ export default defineConfig({
     apply: "serve",
     embeddedVisibility: "hidden",
   },
+  build: {
+    // Fonts stay files, so that they can be preloaded. One inside the stylesheet comes a frame late.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+  },
   plugins: [react({ compiler: { logDiagnostics: true } }), inlineBoot()],
 })

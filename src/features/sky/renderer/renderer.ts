@@ -1,13 +1,13 @@
 import { profile } from "../../../content/profile"
 import { hexToRgb } from "../../../lib/color"
 import type { Moon } from "../astronomy"
-import { HORIZON, hourAngleToX, altitudeToY, NIGHT_SPAN, RISE } from "../projection"
+import type { Place } from "../frame"
+import { altitudeToY, hourAngleToX, NIGHT_SPAN, RISE } from "../projection"
 import { skyFragment, skyVertex, starFragment, starVertex } from "./shaders"
 import { stars } from "./stars.data"
 
 export interface Scene {
-  sunX: number
-  sunY: number
+  sun: Place
   moon: Moon
   sidereal: number
   darkness: number
@@ -125,20 +125,18 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
     },
 
     draw(scene, seconds) {
-      const hero = [canvas.width, canvas.parentElement!.clientHeight * density] as const
       const litEdge = scene.moon.litEdge * RADIANS
       const uniforms: Uniforms = {
-        hero,
-        canvasHeight: canvas.height,
+        size: [canvas.width, canvas.height],
         density,
         time: seconds % 3600,
-        projection: [HORIZON, RISE, NIGHT_SPAN],
+        projection: [RISE, NIGHT_SPAN],
         latitude: profile.location.latitude * RADIANS,
         sidereal: scene.sidereal,
         darkness: scene.darkness,
         cloud: scene.cloud,
         rain: scene.rain,
-        sun: [scene.sunX, scene.sunY],
+        sun: [scene.sun.x, scene.sun.y],
         moon: [hourAngleToX(scene.moon.hourAngle), altitudeToY(scene.moon.altitude)],
         moonRadius: Math.max(13, Math.min(22, canvas.clientWidth * 0.018)) * density,
         moonFraction: scene.moon.fraction,

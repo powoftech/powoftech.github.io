@@ -1,10 +1,13 @@
-/** GLSL for the sky overlay. Colors come out premultiplied, to be laid over the CSS gradient. */
+/**
+ * GLSL for the sky overlay. The horizon is the bottom edge of the canvas.
+ * Colors come out premultiplied, to be laid over the CSS gradient.
+ */
 
 export const starVertex = `#version 300 es
 in vec3 star; // right ascension and declination in degrees, magnitude
-uniform vec2 hero;
-uniform float canvasHeight, sidereal, latitude, darkness, cloud, time, density;
-uniform vec3 projection; // horizon, rise, degrees across the width
+uniform vec2 size;
+uniform float sidereal, latitude, darkness, cloud, time, density;
+uniform vec2 projection; // height of a body overhead, degrees across the width
 out float glow;
 
 void main() {
@@ -12,17 +15,9 @@ void main() {
   float declination = radians(star.y);
   float altitude = sin(latitude) * sin(declination)
     + cos(latitude) * cos(declination) * cos(radians(hourAngle));
-  vec2 place = vec2(
-    0.5 + hourAngle / projection.z,
-    projection.x - projection.y * altitude
-  ) * hero;
+  vec2 place = vec2(0.5 + hourAngle / projection.y, 1.0 - projection.x * altitude);
 
-  gl_Position = vec4(
-    place.x / hero.x * 2.0 - 1.0,
-    1.0 - place.y / canvasHeight * 2.0,
-    0.0,
-    1.0
-  );
+  gl_Position = vec4(place.x * 2.0 - 1.0, 1.0 - place.y * 2.0, 0.0, 1.0);
   if (altitude <= 0.0) gl_Position = vec4(2.0);
   gl_PointSize = density * clamp(9.0 - star.z * 1.5, 3.6, 11.0);
 
@@ -56,9 +51,9 @@ void main() {
 
 export const skyFragment = `#version 300 es
 precision highp float;
-uniform vec2 hero, sun, moon, moonLight;
-uniform float canvasHeight, time, cloud, rain, darkness, density, moonRadius, moonFraction;
-uniform vec3 projection, lit, shade;
+uniform vec2 size, sun, moon, moonLight;
+uniform float time, cloud, rain, darkness, density, moonRadius, moonFraction;
+uniform vec3 lit, shade;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -92,10 +87,10 @@ vec4 over(vec4 top, vec4 bottom) {
 }
 
 vec4 drawMoon(vec2 pixel) {
-  vec2 p = (pixel - moon * hero) / moonRadius;
+  vec2 p = (pixel - moon * size) / moonRadius;
   float distance = length(p);
   float presence = mix(0.4, 1.0, darkness) * (1.0 - 0.6 * cloud)
-    * smoothstep(projection.x, projection.x - 0.05, moon.y);
+    * smoothstep(1.0, 0.92, moon.y);
   // Turn the disc so its lit side points up, then cut it along the terminator.
   vec2 turned = vec2(dot(p, vec2(-moonLight.y, moonLight.x)), dot(p, moonLight));
   float terminator = (1.0 - 2.0 * moonFraction) * sqrt(max(0.0, 1.0 - turned.x * turned.x));
@@ -110,10 +105,10 @@ vec4 drawMoon(vec2 pixel) {
 }
 
 vec4 drawClouds(vec2 place) {
-  float height = 1.0 - place.y / projection.x;
+  float height = 1.0 - place.y;
   // Clouds bunch up toward the horizon, as they do overhead.
   float depth = 1.0 / (height * 0.85 + 0.3);
-  vec2 p = vec2((place.x - 0.5) * hero.x / hero.y * depth * 1.25, depth * 2.6);
+  vec2 p = vec2((place.x - 0.5) * size.x / size.y * depth * 0.75, depth * 2.6);
   p.x += time * 0.012;
   float shape = billows(p);
   vec2 toSun = normalize(vec2(sun.x - place.x, place.y - sun.y) + 0.001);
@@ -142,11 +137,11 @@ float drawRain(vec2 pixel) {
 }
 
 void main() {
-  vec2 pixel = vec2(gl_FragCoord.x, canvasHeight - gl_FragCoord.y);
-  vec2 place = pixel / hero;
+  vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 place = pixel / size;
   color = drawMoon(pixel);
   if (cloud > 0.01) color = over(drawClouds(place), color);
   if (rain > 0.01) color = over(vec4(drawRain(pixel)), color);
-  color *= smoothstep(projection.x, projection.x - 0.12, place.y);
+  color *= smoothstep(1.0, 0.8, place.y);
 }
 `

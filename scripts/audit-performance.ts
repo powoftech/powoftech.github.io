@@ -9,32 +9,37 @@ const directory = "artifacts/lighthouse"
 const port = 9222
 const minimums = { performance: 95, accessibility: 100, "best-practices": 100, seo: 100 }
 
-await mkdir(directory, { recursive: true })
+/**
+ * The page opens differently for a visitor in another time zone, so both kinds are measured. Half a
+ * day away, the sky has the most to change.
+ */
+const zones = { home: "Asia/Ho_Chi_Minh", abroad: "America/New_York" }
+
 // By default the browser has no graphics card, like PageSpeed Insights, and the site shows its
 // plain CSS sky. Pass "gpu" to measure the animated sky instead.
 const gpu = process.argv[2] === "gpu"
-const browser = await chromium.launch({
-  args: [
-    `--remote-debugging-port=${port}`,
-    ...(gpu ? ["--enable-gpu", "--ignore-gpu-blocklist"] : []),
-  ],
-})
 
-if (gpu) {
-  // A browser someone is already using has its graphics running. Starting them cold takes about
-  // 0.4 seconds, which would otherwise be blamed on the site.
-  const page = await browser.newPage()
-  await page.evaluate(() => {
-    document.createElement("canvas").getContext("webgl2")
+/** Lighthouse opens its own page in this browser, and every page here gets the time zone. */
+async function openBrowser(timezoneId: string) {
+  const browser = await chromium.launchPersistentContext("", {
+    args: [
+      `--remote-debugging-port=${port}`,
+      ...(gpu ? ["--enable-gpu", "--ignore-gpu-blocklist"] : []),
+    ],
+    timezoneId,
+    viewport: null,
   })
-  await page.close()
+  if (gpu) {
+    // A browser someone is already using has its graphics running. Starting them cold takes about
+    // 0.4 seconds, which would otherwise be blamed on the site.
+    await browser.pages()[0]!.evaluate(() => {
+      document.createElement("canvas").getContext("webgl2")
+    })
+  }
+  return browser
 }
 
-// One at a time: runs that share the processor would slow each other down and skew the scores.
-for (const [device, config] of [
-  ["mobile", undefined],
-  ["desktop", desktopConfig],
-] as const) {
+async function audit(name: string, config: typeof desktopConfig | undefined) {
   const result = await lighthouse(
     siteUrl,
     {
@@ -48,29 +53,37 @@ for (const [device, config] of [
   )
   if (!result) throw new Error("Lighthouse returned no result")
   const { categories, audits } = result.lhr
-  await writeFile(`${directory}/${device}.json`, JSON.stringify(result.lhr))
+  await writeFile(`${directory}/${name}.json`, JSON.stringify(result.lhr))
 
   const scores = Object.entries(minimums).map(([id, minimum]) => {
     const score = Math.round((categories[id]?.score ?? 0) * 100)
     if (score < minimum) process.exitCode = 1
     return `${id} ${score}${score < minimum ? ` (below ${minimum})` : ""}`
   })
-  console.log(`${device}: ${scores.join(", ")}`)
+  console.log(`${name}: ${scores.join(", ")}`)
 
   const shift = audits["cumulative-layout-shift"]?.numericValue ?? 1
   if (shift >= 0.0005) process.exitCode = 1
   for (const id of [
     "first-contentful-paint",
     "largest-contentful-paint",
+    "speed-index",
     "total-blocking-time",
     "cumulative-layout-shift",
     "total-byte-weight",
   ]) {
     console.log(`  ${id}: ${audits[id]?.displayValue}`)
   }
-  for (const audit of Object.values(audits)) {
-    if (audit.score === 0) console.log(`  failed: ${audit.id} ${audit.displayValue ?? ""}`)
+  for (const { id, score, displayValue } of Object.values(audits)) {
+    if (score === 0) console.log(`  failed: ${id} ${displayValue ?? ""}`)
   }
 }
 
-await browser.close()
+await mkdir(directory, { recursive: true })
+// One at a time: runs that share the processor would slow each other down and skew the scores.
+for (const [visitor, zone] of Object.entries(zones)) {
+  const browser = await openBrowser(zone)
+  await audit(`mobile-${visitor}`, undefined)
+  await audit(`desktop-${visitor}`, desktopConfig)
+  await browser.close()
+}

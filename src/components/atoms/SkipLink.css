@@ -1,0 +1,15 @@
+.skip-link {
+  background: var(--sheet);
+  border-radius: 999px;
+  color: var(--label);
+  font-weight: 600;
+  left: var(--gutter);
+  padding: 0.7rem 1.25rem;
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  z-index: 20;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
