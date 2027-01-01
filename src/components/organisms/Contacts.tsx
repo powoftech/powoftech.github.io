@@ -58,24 +58,26 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
           <div className="postcard" data-glide="postcard">
             <span className="postcard__paper" />
             {opened && (
-              <>
-                <PostcardMessage
-                  city={visitorCity}
-                  onSend={send}
-                  onStartOver={startOver}
-                  status={status}
-                />
+              <PostcardMessage
+                city={visitorCity}
+                onSend={send}
+                onStartOver={startOver}
+                status={status}
+              />
+            )}
+            <div className="postcard__recipient">
+              {opened && (
                 <p className="postcard__to">
                   {copy.postcard.to} <strong>{profile.name}</strong>
                 </p>
-              </>
-            )}
-            <span className="postcard__corner">
-              {isPostcard && stamp}
-              {status === "sent" && today && (
-                <Postmark city={city} country={country} date={today} />
               )}
-            </span>
+              <span className="postcard__corner">
+                {isPostcard && stamp}
+                {status === "sent" && today && (
+                  <Postmark city={city} country={country} date={today} />
+                )}
+              </span>
+            </div>
           </div>
           <ul className="contacts__lines">
             <ContactLine depth={0} index={0} name={words.email} url={`mailto:${profile.email}`}>

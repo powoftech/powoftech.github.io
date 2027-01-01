@@ -143,20 +143,18 @@ async function auditSecondSky(visitor: Visitor, expected: RegExp, coordinates: s
     { time: "14:00", weather: "clear", visitor, theirs: "snow" },
     { viewport: { width: 1440, height: 900 } },
   )
-  const rise = () =>
-    page.locator(".sheet").evaluate((sheet) => sheet.getAnimations().at(0)?.playState ?? "over")
   const first = await page.evaluate(() => ({
     skies: document.documentElement.dataset.skies,
     opening: document.documentElement.dataset.opening,
-    rise: document.querySelector(".sheet")!.getAnimations().at(0)?.playState,
+    breath: document.querySelector(".sheet")!.getAnimations().at(0)?.playState,
   }))
   if (!first.skies) {
-    check(`the sheet waits for the second sky, ${visitor}`, first.rise === "paused", first.rise)
+    check(`the sheet waits for the second sky, ${visitor}`, first.breath === "paused", first.breath)
   }
   check(`the sun rises first, ${visitor}`, first.opening === "rise")
   await page.locator(".sky-hero[data-skies='two']").waitFor()
   await seamReaches(page, 0.5)
-  check(`then the sheet rises, ${visitor}`, (await rise()) === "running")
+  check(`then the sheet breathes, ${visitor}`, (await breaths(page))[0] === "running")
   const theirs = (await words(page, "visitor")).replace(/\s+/g, " ")
   check(`their side is about them, ${visitor}`, expected.test(theirs), theirs)
   const middle = await pane(page, "home")
@@ -543,71 +541,189 @@ async function auditNavigation() {
   await close()
 }
 
-/** The edge of the sheet leads to the list, and rises once to point that out. */
+/** The edge of the sheet leads to the list. */
 async function auditSheet() {
-  const moment = { time: "12:00", weather: "clear" } as const
   const viewport = { width: 1440, height: 900 }
-
-  const still = await openSite(browser, moment, { viewport, reducedMotion: "reduce" })
-  const handle = still.page.getByRole("link", { name: "Go to contact links" })
+  const { page, close } = await openSite(
+    browser,
+    { time: "12:00", weather: "clear" },
+    { viewport, reducedMotion: "reduce" },
+  )
+  const handle = page.getByRole("link", { name: "Go to contact links" })
+  const raised = page.locator(".sheet-handle[data-raised]")
   const lastLineShows = () =>
-    still.page
+    page
       .locator(".contact-line")
       .last()
       .evaluate((line) => line.getBoundingClientRect().bottom <= innerHeight)
+  await page.locator(":root[data-skies]").waitFor()
   check("the list starts out below the screen", !(await lastLineShows()))
+  check("the sheet holds still with reduced motion", (await breaths(page)).length === 0)
   // Far from the bar, to prove that the whole edge can be pressed.
-  await still.page.mouse.click(200, viewport.height - 12)
-  await still.page.locator(".sheet[data-waiting]").waitFor()
+  await page.mouse.click(200, viewport.height - 12)
+  await raised.waitFor()
   check("pressing the edge of the sheet shows the list", await lastLineShows())
-  await still.page.evaluate(() => scrollTo(0, 0))
-  await still.page.locator(".sheet:not([data-waiting])").waitFor()
+  await page.evaluate(() => scrollTo(0, 0))
   await handle.press("Enter")
-  await still.page.locator(".sheet[data-waiting]").waitFor()
+  await raised.waitFor()
   check("the handle works from the keyboard", await lastLineShows())
   check(
     "the handle hands focus to the list",
-    (await still.page.evaluate(() => document.activeElement?.id)) === "connect",
+    (await page.evaluate(() => document.activeElement?.id)) === "connect",
   )
-  check(
-    "the sheet stays still with reduced motion",
-    await still.page.locator(".sheet").evaluate((sheet) => sheet.getAnimations().length === 0),
-  )
-  await still.close()
+  await close()
+}
 
-  const moving = await openSite(browser, moment, { viewport })
-  await moving.page.locator(":root[data-skies]").waitFor()
-  const sheet = moving.page.locator(".sheet")
-  const rise = () => sheet.evaluate((element) => element.getAnimations().at(0)?.playState ?? "over")
-  check("the sheet is about to rise", (await rise()) === "running")
-  await moving.page.evaluate(() => scrollTo({ top: 1000, behavior: "instant" }))
-  await moving.page.locator(".sheet[data-waiting]").waitFor()
-  check("the rise waits while the sky is out of view", (await rise()) === "paused")
-  await moving.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
-  await moving.page.locator(".sheet:not([data-waiting])").waitFor()
-  check("the rise goes on back at the top", (await rise()) === "running")
-  // Steps through it by hand, so that a busy computer can't miss the highest point.
-  const highest = await sheet.evaluate((element) => {
-    const [animation] = element.getAnimations()
-    const { delay, endTime } = animation!.effect!.getComputedTiming()
-    let top = 0
-    for (let time = delay!; time < Number(endTime); time += 20) {
-      animation!.currentTime = time
-      top = Math.min(
-        top,
-        Number.parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "0"),
-      )
+/** The endless animations: of the sheet, the bar on its handle, and the title that stays in place. */
+const breaths = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .querySelector(".sheet")!
+      .getAnimations({ subtree: true })
+      .filter(({ effect }) => effect!.getTiming().iterations === Infinity)
+      .map(({ playState }) => playState),
+  )
+
+/** Holds them at a moment, in milliseconds from the start of the first breath. */
+const breatheTo = (page: Page, time: number) =>
+  page.evaluate((time) => {
+    const sheet = document.querySelector(".sheet")!
+    for (const animation of sheet.getAnimations({ subtree: true })) {
+      const { delay, iterations } = animation.effect!.getTiming()
+      if (iterations !== Infinity) continue
+      animation.pause()
+      animation.currentTime = delay! + time
     }
-    animation!.finish()
-    return top
+    const words = [...document.querySelectorAll(".place-weather")]
+    return {
+      rise: -Number.parseFloat(getComputedStyle(sheet).translate.split(" ")[1] ?? "0"),
+      bar: Number.parseFloat(
+        getComputedStyle(document.querySelector(".sheet-handle__grip")!, "::before").scale,
+      ),
+      room:
+        sheet.getBoundingClientRect().top -
+        Math.max(...words.map((part) => part.getBoundingClientRect().bottom)),
+    }
+  }, time)
+
+/** Before the visitor does anything, the sheet breathes to show that it is there. */
+async function auditBreathing(way: "scroll" | "click" | "tap" | "key") {
+  const viewport = way === "tap" ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+  const { page, errors, close } = await openSite(
+    browser,
+    { time: "12:00", weather: "clear", visitor: "newYork" },
+    { viewport, hasTouch: way === "tap" },
+  )
+  await page.locator(".sky-hero[data-skies='two']").waitFor()
+  const label = `until a ${way}`
+  check(
+    `the sheet and its bar breathe, ${label}`,
+    (await breaths(page)).join() === "running,running,running",
+    (await breaths(page)).join(),
+  )
+  if (way === "click") {
+    await page.mouse.move(300, viewport.height - 12)
+    check(
+      "pointing at the edge holds its breath",
+      (await breaths(page)).every((state) => state === "paused"),
+    )
+    await page.mouse.move(300, 300)
+    check(
+      "and lets go of it",
+      (await breaths(page)).every((state) => state === "running"),
+    )
+  }
+  const steps = []
+  // Two breaths, by hand, so that a busy computer can't miss the highest point.
+  for (let time = 0; time <= 8000; time += 100) steps.push(await breatheTo(page, time))
+  const rises = steps.map(({ rise }) => rise)
+  for (const [breath, part] of [rises.slice(0, 41), rises.slice(40)].entries()) {
+    const highest = Math.max(...part)
+    check(
+      `breath ${breath + 1} is a small one, ${label}`,
+      highest >= 8 && highest <= 12.01 && part[0] === 0 && part.at(-1) === 0,
+      `${highest}px`,
+    )
+  }
+  check(
+    `the bar goes along, ${label}`,
+    steps.every(({ rise, bar }) => Math.abs(bar - 1 - rise / 24) < 0.01),
+  )
+  const room = Math.min(...steps.map((step) => step.room))
+  check(`the sheet never reaches the words, ${label}`, room >= 4, `${room}px`)
+
+  // At its highest, so that a jump would show.
+  const { rise } = await breatheTo(page, 1600)
+  await page.evaluate(() => {
+    const sheet = document.querySelector(".sheet")!
+    const animate = sheet.animate.bind(sheet)
+    // What it does from there, which is over too soon to be looked at from here.
+    sheet.animate = (keyframes, options) => {
+      sheet.setAttribute("data-from", String((keyframes as Keyframe[])[0]!.translate))
+      return animate(keyframes, options)
+    }
   })
-  check("the sheet rises a little", highest <= -8 && highest >= -12, `${highest}px`)
-  await moving.page.evaluate(() => scrollTo({ top: 1000, behavior: "instant" }))
-  await moving.page.locator(".sheet[data-waiting]").waitFor()
-  await moving.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
-  await moving.page.locator(".sheet:not([data-waiting])").waitFor()
-  check("the sheet rises only once", (await rise()) === "over")
-  await moving.close()
+  if (way === "scroll") await page.mouse.wheel(0, 120)
+  if (way === "click") await page.mouse.click(300, 300)
+  if (way === "tap") await page.touchscreen.tap(200, 200)
+  if (way === "key") await page.keyboard.press("Tab")
+  await page.locator(".sheet[data-resting]").waitFor()
+  const from = await page.locator(".sheet").getAttribute("data-from")
+  check(`it goes on from where it was, ${label}`, from === `0px ${-rise}px`, from ?? "nowhere")
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector(".sheet")!).translate === "none",
+  )
+  check(`and comes to rest, ${label}`, (await breaths(page)).length === 0)
+  await page.evaluate(() => scrollTo({ top: 900, behavior: "instant" }))
+  await page.locator(".sheet-handle[data-raised]").waitFor()
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+  await page.locator(".sheet-handle:not([data-raised])").waitFor()
+  check(`it stays at rest back at the top, ${label}`, (await breaths(page)).length === 0)
+  check(`no errors, ${label}`, errors.length === 0, errors.join("; "))
+  await close()
+
+  if (way !== "scroll") return
+  const further = await openSite(
+    browser,
+    { time: "12:00", weather: "clear" },
+    { viewport },
+    "#connect",
+  )
+  await further.page.locator(":root[data-skies]").waitFor()
+  await further.page.locator(".sheet[data-resting]").waitFor()
+  check("a page that opens at the list is at rest", (await breaths(further.page)).length === 0)
+  await further.close()
+}
+
+/** Going to the list ends in the same place, also if the sheet is up at that moment. */
+async function auditLeavingMidBreath(way: "click" | "tap" | "key") {
+  const viewport = way === "click" ? { width: 1440, height: 900 } : { width: 390, height: 844 }
+  const { page, close } = await openSite(
+    browser,
+    { time: "12:00", weather: "clear" },
+    { viewport, hasTouch: way === "tap" },
+  )
+  await page.locator(":root[data-skies]").waitFor()
+  await breatheTo(page, 1600)
+  const [x, y] = [viewport.width / 2, viewport.height - 20] as const
+  if (way === "click") await page.mouse.click(x, y)
+  if (way === "tap") await page.touchscreen.tap(x, y)
+  if (way === "key") {
+    await page.getByRole("link", { name: "Go to contact links" }).focus()
+    await page.keyboard.press("Enter")
+  }
+  const arrived = await page
+    .waitForFunction(() => {
+      const { top } = document.querySelector(".sheet")!.getBoundingClientRect()
+      return Math.abs(top - 16) < 1
+    })
+    .then(
+      () => true,
+      () => false,
+    )
+  const top = await page.locator(".sheet").evaluate((sheet) => sheet.getBoundingClientRect().top)
+  check(`the sheet comes up all the way from a breath, by ${way}`, arrived, `${top}px`)
+  await close()
 }
 
 /** Scrolls from the sky to the list, and reports whether the small name ever covers the words. */
@@ -734,8 +850,10 @@ async function auditFirstScreen(width: number, height: number, visitor: Visitor)
   check(`numbers line up on both sides, ${label}`, now.rows <= 2, String(now.rows))
   check(`the small name never covers the words, ${label}`, !(await nameCoversWords(page)))
 
+  // The sheet breathes until the visitor does something, and only what holds still gets clicked.
+  await page.keyboard.press("Shift")
   await page.getByRole("link", { name: "Go to contact links" }).click()
-  await page.locator(".sheet[data-waiting]").waitFor()
+  await page.locator(".sheet-handle[data-raised]").waitFor()
   const heading = (await page.locator("h1").boundingBox())!
   const whole = heading.y >= 0 || heading.y + heading.height <= 0
   check(`the name is not cut in half at the list, ${label}`, whole, `${Math.round(heading.y)}px`)
@@ -814,6 +932,8 @@ async function auditSideways(
     )
   }
 
+  // The sheet breathes until the visitor does something, and only what holds still gets clicked.
+  await page.keyboard.press("Shift")
   await page.getByRole("link", { name: "Go to contact links" }).click()
   await page.locator(".sheet-handle[data-raised]").waitFor()
   check(`then by the sheet, ${label}`, (await surroundings()) === "sheet")
@@ -918,6 +1038,74 @@ async function auditColors() {
   await close()
 }
 
+/** The stamp in the browser's tab, and the files for everything else that shows an icon. */
+async function auditIcon() {
+  const { page, close } = await openSite(browser, {
+    time: "12:00",
+    weather: "failure",
+    visitor: "newYork",
+    theirs: "clear",
+  })
+  await skiesSettle(page)
+  const live = page.locator('link[rel="icon"][type="image/svg+xml"]')
+  const icon = async () => decodeURIComponent((await live.getAttribute("href"))!)
+  const sky = () => page.locator('meta[name="theme-color"]').getAttribute("content")
+
+  // Not from inside the page, where Playwright blocks /favicon.ico.
+  const file = async (selector: string) => {
+    const path = await page.locator(`link${selector}`).getAttribute("href")
+    return (await page.request.get(new URL(path!, page.url()).href)).body()
+  }
+  const atNoon = await icon()
+  const svg = (await page.request.get(new URL("/favicon.svg", page.url()).href)).text()
+  check("the icon file is the stamp at noon", atNoon.endsWith(`,${(await svg).trim()}`), atNoon)
+  const ico = await file('[rel="icon"][sizes="32x32"]')
+  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico[6 + 16 * index])
+  check("old browsers and search results get theirs", sizes.join() === "16,32,48", sizes.join())
+  const touch = await file('[rel="apple-touch-icon"]')
+  check("phones get a large one", touch.readUInt32BE(16) === 180 && touch.readUInt32BE(20) === 180)
+  check("the icon has the color of the sky", atNoon.includes(`stop-color="${await sky()}"`), atNoon)
+  const drawn = await live.evaluate(async (link) => {
+    const image = new Image()
+    image.src = (link as HTMLLinkElement).href
+    await image.decode()
+    const context = new OffscreenCanvas(16, 16).getContext("2d")!
+    context.drawImage(image, 0, 0, 16, 16)
+    const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data].join(" ")
+    return { outside: at(0, 8), hole: at(2, 0), tooth: at(3, 0) }
+  })
+  check(
+    "it is drawn in whole pixels",
+    drawn.outside === "0 0 0 0" && drawn.hole === "0 0 0 64" && drawn.tooth === "255 255 255 255",
+    JSON.stringify(drawn),
+  )
+
+  // Browsers load an icon again each time it is set.
+  await live.evaluate((link) => {
+    new MutationObserver((changes) => {
+      link.ownerDocument.documentElement.dataset.icons = String(changes.length)
+    }).observe(link, { attributes: true })
+  })
+  await page.locator(".weather-number").first().click()
+  await page.clock.runFor(30_000)
+  const loads = await page.locator("html").getAttribute("data-icons")
+  check("the icon is left alone while the sky is the same", loads === null, String(loads))
+
+  await page.clock.fastForward("09:00:00")
+  await page.waitForFunction(
+    (before) =>
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content !== before,
+    /stop-color="(#\w+)"/.exec(atNoon)![1],
+  )
+  const atNight = await icon()
+  check(
+    "it follows the city's sky into the night",
+    atNight.includes(`stop-color="${await sky()}"`) && atNight.includes("#ffdf9e"),
+    atNight,
+  )
+  await close()
+}
+
 async function auditCopying() {
   const { page, close } = await openSite(
     browser,
@@ -969,6 +1157,7 @@ async function auditWithoutScripts() {
     !(await page.locator(".contacts__swap").isVisible()) &&
       !(await page.locator(".postcard-message__text").isVisible()),
   )
+  check("the sheet holds still without scripts", !(await breaths(page)).includes("running"))
   await context.close()
 }
 
@@ -1014,7 +1203,10 @@ const parts = {
     auditOpening,
     auditNavigation,
     auditSheet,
+    ...(["scroll", "click", "tap", "key"] as const).map((way) => () => auditBreathing(way)),
+    ...(["click", "tap", "key"] as const).map((way) => () => auditLeavingMidBreath(way)),
     auditColors,
+    auditIcon,
     auditCopying,
     auditWithoutScripts,
     ...screens.flatMap((screen) => [

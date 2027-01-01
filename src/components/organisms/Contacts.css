@@ -50,6 +50,12 @@
   );
   /* For the buttons under the card. */
   --card-below: calc(0.75rem + var(--control));
+  /* How far up it goes while it is being sent. */
+  --lift: 0.5rem;
+  /* Where the card comes from when it appears. */
+  --away-drop: 2rem;
+  --away-size: 0.9;
+  --away-tilt: -3deg;
   /* ".me" hangs past the end of the name. */
   --ending: 1.6em;
   --copy: var(--control);
@@ -92,6 +98,8 @@
   font-size: var(--card-type);
   justify-self: end;
   padding: 0 calc(var(--card-pad) + var(--ending)) var(--card-end) 0;
+  /* The middle of the card, seen from its lower right corner, which is this one's as well. */
+  transform-origin: calc(100% - 50cqi) calc(100% - var(--card-height) / 2);
 }
 
 /* Written on the lines, instead of floating between them. */
@@ -104,13 +112,17 @@
   transition: opacity 250ms;
 }
 
-/* It rests on the card, or the unseen button would make the page wider than the screen. */
-.contacts[data-view="postcard"] .contact-line__control {
-  left: auto;
+/* It leaves before the addresses do, and comes back once all of them have arrived. See useGlide.ts. */
+.contacts:is([data-view="postcard"], [data-gliding]) .contact-line__control {
   opacity: 0;
-  right: 0;
   transition: none;
   visibility: hidden;
+}
+
+/* On the card, or the unseen button would make the page wider than the screen. */
+.contacts[data-view="postcard"] .contact-line__control {
+  left: auto;
+  right: 0;
 }
 
 .contacts__swap {
@@ -145,7 +157,8 @@
       animation-timeline: --sheet;
     }
 
-    .contacts[data-view="addresses"] :is(.address__rest, .contact-line__control) {
+    /* What is in the control, and not the control itself, which fades in by itself after a swap. */
+    .contacts[data-view="addresses"] :is(.address__rest, .contact-line__control > *) {
       animation: contacts-spell linear both;
       animation-range: entry 45% entry 85%;
       animation-timeline: --sheet;
@@ -162,6 +175,70 @@
 @keyframes contacts-spell {
   from {
     opacity: 0;
+  }
+}
+
+/*
+ * At the top of the page, none of it shows or can be touched. iPhones also draw the page behind their
+ * toolbar, where the card would stick out. As the sheet comes up, the card rises out of it and
+ * straightens, from where it also is before a swap.
+ */
+@supports (animation-timeline: --sheet) {
+  .contacts__stack {
+    /* How much of the sheet shows before scrolling, behind a toolbar as well, and some scrolling. */
+    --start: calc(var(--sheet-peek) + 100lvh - 100svh + 2rem);
+
+    animation:
+      contacts-appear linear backwards,
+      contacts-away linear backwards;
+    animation-range:
+      entry var(--start) entry calc(var(--start) + 4rem),
+      entry 0% entry var(--start);
+    animation-timeline: --sheet;
+  }
+
+  .contacts[data-view="postcard"] .contacts__stack {
+    animation-range-end:
+      entry 45%,
+      entry var(--start);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .contacts[data-view="postcard"]
+      :is(.postcard__paper, .postcard-message__writing, .postcard__recipient, .contacts__lines) {
+      animation: var(--rise, postcard-rise) ease-in-out backwards;
+      animation-range: entry var(--start) entry 60%;
+      animation-timeline: --sheet;
+    }
+  }
+
+  /* Whoever goes to a line with the keyboard, or writes on one, gets to see all of it. */
+  .contacts__stack:has(:is(a, input, textarea):focus-visible) {
+    --rise: none;
+
+    animation: none;
+  }
+}
+
+@keyframes contacts-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Out of reach for a finger, but not for a keyboard or a screen reader. */
+@keyframes contacts-away {
+  from,
+  to {
+    clip-path: inset(50%);
+  }
+}
+
+@keyframes postcard-rise {
+  from {
+    rotate: var(--away-tilt);
+    scale: var(--away-size);
+    translate: 0 var(--away-drop);
   }
 }
 
@@ -207,6 +284,7 @@
     var(--card-end);
   position: absolute;
   transition:
+    box-shadow 700ms var(--ease),
     opacity 300ms,
     rotate 700ms var(--ease),
     scale 700ms var(--ease),
@@ -221,7 +299,45 @@
     visibility 300ms 250ms;
 }
 
-.postcard-message > * {
+/*
+ * While it is being sent, the card is in the air: its paper, and everything on it, in one piece. The
+ * buttons below stay where they are. It comes down again with a postmark, or without one.
+ */
+.postcard-message__writing,
+.postcard__recipient,
+.contacts__lines {
+  transition:
+    rotate 700ms var(--ease),
+    translate 700ms var(--ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contacts[data-view="postcard"]
+    .contacts__stack:has([data-status="sending"])
+    :is(.postcard__paper, .postcard-message__writing, .postcard__recipient, .contacts__lines) {
+    rotate: -1deg;
+    translate: 0 calc(var(--lift) * -1);
+  }
+
+  .contacts__stack:has([data-status="sending"]) .postcard__paper {
+    box-shadow: 0 1.25rem 2rem -1rem #00000059;
+  }
+}
+
+/* As large as the card, like its paper, so that all of it can move around the same middle. */
+.postcard-message__writing,
+.postcard__recipient {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.postcard-message__writing > *,
+.postcard__recipient > * {
+  pointer-events: auto;
+}
+
+.postcard-message__writing > * {
   left: var(--card-pad);
   position: absolute;
   width: calc(100% - 2 * var(--card-pad));
@@ -244,11 +360,9 @@
 
 .postcard-message__actions {
   justify-content: end;
-  top: calc(100% + 0.75rem);
-}
-
-.postcard-message > .postcard-message__actions {
   left: 0;
+  position: absolute;
+  top: calc(100% + 0.75rem);
   width: 100%;
 }
 
@@ -257,10 +371,11 @@
 }
 
 /* Under the button, which says what became of it. */
-.postcard-message > .postcard-message__note {
+.postcard-message__note {
   height: var(--control);
   justify-content: center;
   left: 0;
+  position: absolute;
   scroll-margin-bottom: 0.5rem;
   top: calc(100% + 1rem + var(--control));
   width: 100%;
@@ -348,9 +463,9 @@
 }
 
 .contacts[data-view="addresses"] .postcard__paper {
-  rotate: -3deg;
-  scale: 0.9;
-  translate: 0 2rem;
+  rotate: var(--away-tilt);
+  scale: var(--away-size);
+  translate: 0 var(--away-drop);
 }
 
 .contacts[data-view="addresses"] .postmark {
@@ -399,7 +514,7 @@
     padding-inline-start: calc(50% + var(--card-pad));
   }
 
-  .postcard-message > * {
+  .postcard-message__writing > * {
     width: var(--half);
   }
 
@@ -408,7 +523,7 @@
   }
 
   /* On either side of the button that is there already. */
-  .postcard-message > .postcard-message__actions {
+  .postcard-message__actions {
     left: auto;
     right: 0;
     top: calc(100% + 1rem);
@@ -416,12 +531,12 @@
   }
 
   /* Under the writing: it starts where the card does, and its words where the message does. */
-  .postcard-message > .postcard-message__note {
+  .postcard-message__note {
     top: calc(100% + 1rem);
     width: auto;
   }
 
-  .postcard-message > .postcard-message__note > * {
+  .postcard-message__note > * {
     padding-inline-start: var(--card-pad);
   }
 
@@ -461,6 +576,7 @@
     --card-corner: 1.25rem;
     --card-head: calc(var(--card-pad) + var(--card-corner));
     --card-writing: calc(var(--card-lines) - var(--card-line));
+    --lift: 0.25rem;
     --stamp: min(calc(var(--card-corner) + var(--card-line) - 0.5rem), 9.5cqi);
     /* Both buttons are in a column of their own, which is as wide as the longer one. */
     --copy: 0px;
@@ -492,7 +608,7 @@
 
 /* Too narrow for three buttons side by side. */
 @media (35rem <= width < 45.25rem) and (height <= 30rem) {
-  .postcard-message > .postcard-message__note {
+  .postcard-message__note {
     top: calc(100% + 1rem + var(--control));
   }
 

@@ -9,6 +9,7 @@ import type { FormFields } from "../../lib/sendForm"
 import type { SendStatus } from "../../lib/useSendForm"
 import { Icon } from "../atoms/Icon"
 import { Pill } from "../atoms/Pill"
+import { Spinner } from "../atoms/Spinner"
 
 import "./PostcardMessage.css"
 
@@ -35,8 +36,9 @@ interface PostcardMessageProps {
 }
 
 /**
- * The part of the postcard to write on and to sign, and what to do with it. What is written stays
- * here if it can't be sent, and can go through the visitor's own mail app instead.
+ * The part of the postcard to write on and to sign, and what to do with it. A card that is on its way
+ * can't be changed any more. What is written stays here if it can't be sent, and can go through the
+ * visitor's own mail app instead.
  */
 export function PostcardMessage({ city, status, onSend, onStartOver }: PostcardMessageProps) {
   const [message, setMessage] = useState("")
@@ -48,7 +50,8 @@ export function PostcardMessage({ city, status, onSend, onStartOver }: PostcardM
   const note = useRef<HTMLDivElement>(null)
   const roomId = useId()
   const room = LIMIT - message.length
-  const isGone = status === "sending" || status === "sent"
+  const isSending = status === "sending"
+  const isGone = isSending || status === "sent"
 
   const signature = name.trim()
   const subject = signature ? `${words.subjectFrom} ${signature}` : words.subject
@@ -61,7 +64,7 @@ export function PostcardMessage({ city, status, onSend, onStartOver }: PostcardM
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (status === "sending") return
+    if (isSending) return
     if (status === "sent") {
       flushSync(() => {
         setMessage("")
@@ -77,54 +80,56 @@ export function PostcardMessage({ city, status, onSend, onStartOver }: PostcardM
 
   return (
     <form className="postcard-message" data-status={status} onSubmit={handleSubmit}>
-      <textarea
-        aria-describedby={roomId}
-        aria-label={words.label}
-        className="postcard-message__text"
-        maxLength={LIMIT}
-        onChange={(event) => setMessage(event.target.value)}
-        placeholder={city ? `${words.hintFrom} ${city}…` : `${words.hint}…`}
-        readOnly={isGone}
-        ref={writing}
-        required
-        value={message}
-      />
-      <label className="postcard-message__field postcard-message__from">
-        {words.from}
-        <input
-          autoComplete="name"
-          className="postcard-message__input"
-          maxLength={LONGEST_NAME}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={words.name}
-          readOnly={isGone}
-          type="text"
-          value={name}
+      <fieldset className="postcard-message__writing" disabled={isGone}>
+        <textarea
+          aria-describedby={roomId}
+          aria-label={words.label}
+          className="postcard-message__text"
+          maxLength={LIMIT}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder={city ? `${words.hintFrom} ${city}…` : `${words.hint}…`}
+          ref={writing}
+          required
+          value={message}
         />
-      </label>
-      <label className="postcard-message__field postcard-message__reply">
-        {words.replyTo}
-        <input
-          autoComplete="email"
-          className="postcard-message__input"
-          onChange={(event) => setAddress(event.target.value)}
-          placeholder={words.address}
-          readOnly={isGone}
-          ref={replyTo}
-          type="email"
-          value={address}
-        />
-      </label>
+        <label className="postcard-message__field postcard-message__from">
+          {words.from}
+          <input
+            autoComplete="name"
+            className="postcard-message__input"
+            maxLength={LONGEST_NAME}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={words.name}
+            type="text"
+            value={name}
+          />
+        </label>
+        <label className="postcard-message__field postcard-message__reply">
+          {words.replyTo}
+          <input
+            autoComplete="email"
+            className="postcard-message__input"
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder={words.address}
+            ref={replyTo}
+            type="email"
+            value={address}
+          />
+        </label>
+      </fieldset>
       <div className="postcard-message__actions">
         <span className="postcard-message__room" id={roomId}>
           {room <= NEARLY_FULL && !isGone && `${room} ${words.room}`}
         </span>
+        {/* Not `disabled`, or keyboards and screen readers would lose their place on the page. */}
         <Pill
+          aria-disabled={isSending || undefined}
           className="postcard-message__send"
           ref={button}
           tone={status === "sent" ? "quiet" : "solid"}
           type="submit"
         >
+          {isSending && <Spinner />}
           {buttons[status]}
         </Pill>
       </div>

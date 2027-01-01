@@ -23,7 +23,7 @@ export const copy = {
     hintFrom: "Write something from",
     to: "To",
     from: "From",
-    name: "Your name",
+    name: "Your name (optional)",
     replyTo: "Reply to",
     address: "Your email (optional)",
     send: "Send postcard",

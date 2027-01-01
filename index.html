@@ -12,8 +12,13 @@
     />
     <meta name="author" content="Phuong Dang" />
     <link rel="canonical" href="https://powoftech.github.io/" />
-    <!-- No icon, on purpose. Without this, browsers ask for /favicon.ico and log an error. -->
-    <link rel="icon" href="data:," />
+    <!--
+      The stamp from the postcard at noon, made by scripts/render-icons.ts. The boot script swaps the
+      SVG for one under the current sky. The others are for search results, old browsers and phones.
+    -->
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- The letters of the name, early enough to be part of the first paint. -->
     <link rel="preload" href="/src/assets/name.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="profile" />
@@ -43,9 +48,9 @@
         "url": "https://powoftech.github.io/",
         "homeLocation": { "@type": "Place", "name": "Ho Chi Minh City, Vietnam" },
         "sameAs": [
+          "https://linkedin.com/in/powoftech",
           "https://github.com/powoftech",
           "https://gitlab.com/powoftech",
-          "https://linkedin.com/in/powoftech",
           "https://x.com/powoftech"
         ]
       }

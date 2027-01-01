@@ -1,0 +1,25 @@
+.spinner {
+  --round: 800ms;
+
+  height: 1em;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+  width: 1em;
+}
+
+/* One after another lights up and fades. Nothing moves, so it can also be there with reduced motion. */
+.spinner line {
+  animation: spinner-fade var(--round) linear infinite;
+  animation-delay: calc((var(--turn) - 1) * var(--round));
+}
+
+@keyframes spinner-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.2;
+  }
+}

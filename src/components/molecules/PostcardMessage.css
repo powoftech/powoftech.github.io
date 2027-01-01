@@ -3,6 +3,13 @@
  * --drop (how far the lines are from the bottom of what is written on them).
  */
 
+.postcard-message__writing {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
 /* At least 16px, or iPhones zoom in on it. */
 .postcard-message__text,
 .postcard-message__input {
@@ -36,6 +43,16 @@
 .postcard-message__input::placeholder {
   color: var(--label-secondary);
   opacity: 1;
+}
+
+/* On its way there is nothing left to fill in. What is written doesn't fade, as iPhones would have it. */
+.postcard-message__writing :disabled {
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+
+.postcard-message__writing :disabled::placeholder {
+  opacity: 0;
 }
 
 .postcard-message__field {

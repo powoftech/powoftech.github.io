@@ -17,7 +17,8 @@ const stop = (part: HTMLElement) =>
  * Makes a change of layout, and lets every part marked with `data-glide` move from its old place to
  * its new one. Parts are matched by that name, so one element can hand over to another. The layouts
  * themselves are left to CSS. A change halfway through sets off from wherever the parts are. The
- * new layout is in place once the function returns.
+ * new layout is in place once the function returns. Until the last part is too, the root has
+ * `data-gliding`, for what has to wait for that.
  */
 export function useGlide(root: RefObject<HTMLElement | null>): (change: () => void) => void {
   return (change) => {
@@ -28,10 +29,12 @@ export function useGlide(root: RefObject<HTMLElement | null>): (change: () => vo
     const midway = old.some(isGliding)
     const places = new Map(old.map((part) => [part.dataset.glide, part.getBoundingClientRect()]))
 
+    const { dataset } = root.current
+    dataset.gliding = ""
     flushSync(change)
     const current = parts()
     current.forEach(stop)
-    let moving = 0
+    const moving: Animation[] = []
     for (const part of current) {
       const from = places.get(part.dataset.glide)
       const to = part.getBoundingClientRect()
@@ -39,19 +42,27 @@ export function useGlide(root: RefObject<HTMLElement | null>): (change: () => vo
       // From the right, because that is where addresses line up. The same text is not exactly as
       // wide at another size, so only its height says how much larger it is.
       const start = `translate(${from.right - to.right}px, ${from.top - to.top}px) scale(${from.height / to.height})`
-      part.animate(
-        [
-          { transform: start, transformOrigin: "100% 0" },
-          { transform: "none", transformOrigin: "100% 0" },
-        ],
-        {
-          delay: midway ? 0 : moving++ * STAGGER,
-          duration: DURATION,
-          easing: EASE,
-          fill: "backwards",
-          id: NAME,
-        },
+      moving.push(
+        part.animate(
+          [
+            { transform: start, transformOrigin: "100% 0" },
+            { transform: "none", transformOrigin: "100% 0" },
+          ],
+          {
+            delay: midway ? 0 : moving.length * STAGGER,
+            duration: DURATION,
+            easing: EASE,
+            fill: "backwards",
+            id: NAME,
+          },
+        ),
       )
     }
+    Promise.all(moving.map(({ finished }) => finished)).then(
+      () => delete dataset.gliding,
+      () => {
+        // Turned around on the way. The parts arrive with the next change.
+      },
+    )
   }
 }

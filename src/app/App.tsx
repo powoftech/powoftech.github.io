@@ -10,23 +10,23 @@ import { profile } from "../content/profile"
 import { formatDate } from "../features/sky/time"
 import { useSkies } from "../features/sky/useSkies"
 import { usePassedTop } from "../lib/usePassedTop"
+import { useRest } from "../lib/useRest"
 
 import "./App.css"
 
 export function App() {
   const skies = useSkies()
   const title = useRef<HTMLHeadingElement>(null)
-  const arrival = useRef<HTMLSpanElement>(null)
-  const scrolledDown = usePassedTop(arrival, 0)
+  const sheet = useRef<HTMLDivElement>(null)
   const titleGone = usePassedTop(title, 12)
+  const resting = useRest(sheet)
 
   return (
     <>
       <SkipLink href="#connect" label={copy.nav.skip} />
       <main id="top">
-        <span className="arrival" ref={arrival} />
         <SkyHero skies={skies} titleRef={title} />
-        <div className="sheet" data-waiting={scrolledDown || undefined}>
+        <div className="sheet" data-resting={resting || undefined} ref={sheet}>
           <SheetHandle
             href={titleGone ? "#top" : "#connect"}
             label={titleGone ? `${profile.name}, ${copy.nav.backToTop}` : copy.connect.show}

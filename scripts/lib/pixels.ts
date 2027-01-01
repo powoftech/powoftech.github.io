@@ -126,3 +126,21 @@ export async function inspectText(page: Page, text: "name" | "words"): Promise<T
     bottom: edges.bottom / sharpness + y,
   }
 }
+
+/** True if everything in that part of the screen has the same color. */
+export async function isBlank(page: Page, clip: Band): Promise<boolean> {
+  const picture = await photograph(page, clip)
+  return page.evaluate(async (picture) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${picture}`
+    await image.decode()
+    // Not an OffscreenCanvas, which WebKit doesn't have everywhere.
+    const canvas = document.createElement("canvas")
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext("2d")!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, image.width, image.height)
+    return data.every((shade, index) => Math.abs(shade - data[index % 4]!) <= 1)
+  }, picture)
+}

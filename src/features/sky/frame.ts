@@ -4,6 +4,7 @@ import { darkness, skyColors } from "./palette"
 import type { Appearance, SkyColors } from "./palette"
 import type { Place } from "./place"
 import { altitudeToY, minutesToX } from "./projection"
+import { showTabIcon } from "./tabIcon"
 import { themeFrom, tintsFrom } from "./theme"
 import { minutesIntoDay } from "./time"
 
@@ -74,7 +75,7 @@ export function skyVariables({ point, darkness, sunshine, starlight, colors }: S
   }
 }
 
-/** Colors the whole page by a sky, and matches the browser's own toolbar to it. */
+/** Colors the whole page by a sky, and matches the browser's own toolbar and tab to it. */
 export function applyFrame(frame: SkyFrame): void {
   const { colors, appearance } = frame
   const theme = themeFrom(colors.horizon, appearance)
@@ -95,4 +96,5 @@ export function applyFrame(frame: SkyFrame): void {
   }
   for (const [name, value] of Object.entries(variables)) style.setProperty(name, value)
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colors.zenith
+  showTabIcon(frame)
 }

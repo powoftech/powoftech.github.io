@@ -1,3 +1,7 @@
+/*
+ * Callers can set --breath, which is how long and how often the bar gets wider and narrower again, as
+ * in `animation`.
+ */
 .sheet-handle {
   --bar-width: 2.5rem;
   --bar-height: 0.3125rem;
@@ -30,6 +34,7 @@
 }
 
 .sheet-handle__grip::before {
+  animation: sheet-handle-breath var(--breath);
   background: var(--label-secondary);
   border-radius: 999px;
   content: "";
@@ -39,6 +44,18 @@
     background-color 300ms,
     inset 450ms var(--ease);
   z-index: -1;
+}
+
+@keyframes sheet-handle-breath {
+  0%,
+  90%,
+  100% {
+    scale: 1;
+  }
+
+  40% {
+    scale: 1.5 1;
+  }
 }
 
 .sheet-handle__title {

@@ -11,7 +11,8 @@
     "prepare": "vp config",
     "audit:browser": "vpx ./scripts/audit-browser.ts",
     "audit:performance": "vpx ./scripts/audit-performance.ts",
-    "og-image": "vpx ./scripts/render-og-image.ts"
+    "og-image": "vpx ./scripts/render-og-image.ts",
+    "icons": "vpx ./scripts/render-icons.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",

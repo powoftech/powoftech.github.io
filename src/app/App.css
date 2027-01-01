@@ -18,13 +18,6 @@
   min-height: calc(100svh - var(--sheet-peek) + 100dvh - var(--sheet-gap));
 }
 
-/* Marks how far down the page still counts as the first screen. */
-.arrival {
-  height: 1px;
-  position: absolute;
-  top: 6rem;
-}
-
 /*
  * A sheet that rests at the bottom of the sky and slides up over it. Before scrolling, only its
  * edge shows. The addresses start far enough down that none is cut in half by the screen, and that
@@ -50,35 +43,49 @@
 }
 
 /*
- * Once the page has opened, the sheet rises a little to show that it is there: after the sun has
- * risen, and the visitor's sky has slid in if there is one. On a page opened further down, it waits
- * until the visitor is back at the top.
+ * Once the page has opened, the sheet breathes to show that it is there: after the sun has risen, and
+ * the visitor's sky has slid in if there is one. It comes to rest as soon as the visitor does
+ * anything. See useRest.ts.
  */
 @media (prefers-reduced-motion: no-preference) {
-  .sheet {
-    animation: sheet-rise 1.2s 1.5s;
+  .sheet:not([data-resting]) {
+    /* One breath, and when the first begins. The bar on the handle goes by it, too. */
+    --breath: 4s cubic-bezier(0.37, 0, 0.63, 1) 1.5s infinite var(--breathing, running);
+    --rise: -0.75rem;
+
+    animation: sheet-breath var(--breath);
   }
 
-  /* data-skies says that it has turned out if there is a second sky. See useSkies.ts. */
+  /*
+   * Where links to the contacts lead. It stays where it will be once the sheet is at rest, or the page
+   * would stop too early, by as much as the sheet is up at that moment.
+   */
+  .sheet:not([data-resting]) #connect {
+    --rise: 0.75rem;
+
+    animation: sheet-breath var(--breath);
+  }
+
+  /*
+   * data-skies says that it has turned out if there is a second sky. See useSkies.ts. And under the
+   * mouse, it would slide away and back again.
+   */
   :root:not([data-skies]) .sheet,
-  .sheet[data-waiting] {
-    animation-play-state: paused;
+  .sheet:has(.sheet-handle:hover) {
+    --breathing: paused;
   }
 }
 
-@keyframes sheet-rise {
-  0% {
-    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+/* In, out a little slower, and a short rest. */
+@keyframes sheet-breath {
+  0%,
+  90%,
+  100% {
     translate: 0;
   }
 
   40% {
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    translate: 0 -0.75rem;
-  }
-
-  100% {
-    translate: 0;
+    translate: 0 var(--rise);
   }
 }
 

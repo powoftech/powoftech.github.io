@@ -1,8 +1,9 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test"
 
 import { profile, socialLinks } from "../../src/content/profile.ts"
-import { fakeFormspree, openSite } from "./browser.ts"
-import type { Moment, Site } from "./browser.ts"
+import { coverWithToolbar, fakeFormspree, openSite } from "./browser.ts"
+import type { Delivery, Moment, Site } from "./browser.ts"
+import { isBlank } from "./pixels.ts"
 import { auditAccessibility, check } from "./report.ts"
 
 /** The checks for the addresses and the postcard, for any browser engine. */
@@ -23,13 +24,19 @@ const send = (page: Page) => page.locator(".postcard-message__send")
 /** What became of the card. */
 const note = (page: Page) => page.locator(".postcard-message__note > *")
 
-/** Waits until nothing in the section moves by itself. What follows the scrolling doesn't count. */
+/**
+ * Waits until nothing in the section moves by itself. What follows the scrolling doesn't count, nor
+ * does what has no end.
+ */
 const settle = (page: Page) =>
   page.waitForFunction(() =>
     document
       .querySelector(".contacts")!
       .getAnimations({ subtree: true })
-      .every(({ timeline }) => timeline !== document.timeline),
+      .every(
+        ({ timeline, effect }) =>
+          timeline !== document.timeline || effect!.getTiming().iterations === Infinity,
+      ),
   )
 
 /** Waits until the page has stopped scrolling. */
@@ -49,10 +56,8 @@ const comeToRest = (page: Page) =>
 
 /** Goes to the section the way visitors do, and waits until the page has come to rest. */
 async function goThere(page: Page) {
-  // The sheet rises a little by itself after the page has opened. Not in the middle of that.
-  await page.locator(".sheet").evaluate((sheet) => {
-    for (const animation of sheet.getAnimations()) animation.finish()
-  })
+  // The sheet breathes until the visitor does something, and only what holds still gets clicked.
+  await page.keyboard.press("Shift")
   await page.getByRole("link", { name: "Go to contact links" }).click()
   await page.locator(".sheet-handle[data-raised]").waitFor()
   await comeToRest(page)
@@ -72,6 +77,58 @@ const openThere = async (
   await goThere(site.page)
   return site
 }
+
+/** Lets Formspree wait with its answer, for what there is to see until then. */
+async function holdFormspree(page: Page, delivery: Delivery) {
+  let answer = () => {}
+  const postcards = await fakeFormspree(
+    page.context(),
+    delivery,
+    new Promise((resolve) => (answer = resolve)),
+  )
+  return { postcards, answer }
+}
+
+/** The middle of everything that lies on the card, its paper included, and where the button is. */
+const onTheCard = (page: Page) =>
+  page.evaluate(() => {
+    const card = document.querySelector(".postcard")!.getBoundingClientRect()
+    const middle = (part: Element) => {
+      const { left, top, width, height } = part.getBoundingClientRect()
+      return { x: left + width / 2 - card.left, y: top + height / 2 - card.top }
+    }
+    const parts = [
+      ".postcard__paper",
+      ".postcard-message__text",
+      ".postcard-message__reply",
+      ".postcard__to",
+      ".sky-stamp",
+      ".contact-line__link",
+    ]
+    return {
+      parts: parts.flatMap((part) => [...document.querySelectorAll(part)].map(middle)),
+      send: middle(document.querySelector(".postcard-message__send")!),
+    }
+  })
+type OnTheCard = Awaited<ReturnType<typeof onTheCard>>
+
+/** How far the parts of the card have moved against each other. */
+function looseness(before: OnTheCard, after: OnTheCard) {
+  const gaps = ({ parts }: OnTheCard) =>
+    parts.flatMap((first, index) =>
+      parts.slice(index + 1).map((second) => Math.hypot(first.x - second.x, first.y - second.y)),
+    )
+  const now = gaps(after)
+  return Math.max(...gaps(before).map((gap, index) => Math.abs(gap - now[index]!)))
+}
+
+/** How far the card is from where it was. */
+const moved = (before: OnTheCard, after: OnTheCard) =>
+  Math.max(
+    ...before.parts.map(({ x, y }, index) =>
+      Math.hypot(x - after.parts[index]!.x, y - after.parts[index]!.y),
+    ),
+  )
 
 /** Where everything in the section is, on the screen. */
 const measure = (page: Page) =>
@@ -295,8 +352,33 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
       // The longest message, and what is said about it.
       await message(page).fill("Xin chào! ".repeat(40).slice(0, 280))
       for (const delivery of ["refused", "sent"] as const) {
-        await fakeFormspree(page.context(), delivery)
+        const before = await onTheCard(page)
+        const { answer } = await holdFormspree(page, delivery)
         await send(page).click()
+        await page.mouse.move(1, 1)
+        await send(page).getByText("Sending…").waitFor()
+        await settle(page)
+        const [lifted, sending] = [await onTheCard(page), await measure(page)]
+        check(
+          `the card is in the air until then, ${delivery} ${label}`,
+          lifted.parts[0]!.y < before.parts[0]!.y - 3 && sending.sideways <= 0,
+          `${lifted.parts[0]!.y - before.parts[0]!.y}px`,
+        )
+        check(
+          `it lifts in one piece, ${delivery} ${label}`,
+          looseness(before, lifted) < 0.5,
+          `${looseness(before, lifted)}px`,
+        )
+        // It may get wider: on a narrow screen, a full message has its count beside it until then.
+        check(
+          `the button stays, and has room for the spinner, ${delivery} ${label}`,
+          Math.abs(lifted.send.y - before.send.y) < 0.5 &&
+            Math.abs(sending.send.right - rest.send.right) < 0.5 &&
+            sending.send.height === rest.send.height &&
+            Math.min(...sending.margins) >= 14,
+          `${round(sending.send)}, ${sending.margins.map(Math.round).join()}`,
+        )
+        answer()
         await note(page)
           .filter({ hasText: delivery === "sent" ? "Sent to" : "Not sent." })
           .waitFor()
@@ -304,6 +386,8 @@ async function auditLayouts(browser: Browser, [width, height]: Screen) {
         await settle(page)
         await comeToRest(page)
         const [bounds, card] = await Promise.all([note(page).boundingBox(), measure(page)])
+        const landed = moved(before, await onTheCard(page))
+        check(`the card is down again, ${delivery} ${label}`, landed < 0.5, `${landed}px`)
         const { x, y, width: noteWidth, height: noteHeight } = bounds!
         const box = { left: x, top: y, right: x + noteWidth, bottom: y + noteHeight }
         const now = `${delivery} ${label}`
@@ -483,8 +567,25 @@ async function auditSwap(browser: Browser) {
   )
   check(`they are the same links throughout, ${label}`, same.every(Boolean))
   await auditAccessibility(page, `on the postcard, ${label}`)
+  const { answer } = await holdFormspree(page, "sent")
   await send(page).click()
+  await send(page).getByText("Sending…").waitFor()
+  // Back to the addresses while the card is still on its way up.
+  await swap(page).click()
+  await settle(page)
+  const returned = await measure(page)
+  check(
+    `the addresses come back from a card in the air, ${label}`,
+    returned.words.every(
+      ({ right, top }, index) =>
+        Math.abs(right - before.words[index]!.right) < 0.5 &&
+        Math.abs(top - before.words[index]!.top) < 0.5,
+    ),
+  )
+  answer()
+  await swap(page).click()
   await note(page).getByText("Sent to").waitFor()
+  await settle(page)
   await swap(page).click()
   await settle(page)
   await swap(page).click()
@@ -496,19 +597,114 @@ async function auditSwap(browser: Browser) {
   await close()
 
   const still = await openThere(browser, { reducedMotion: "reduce" })
+  /** Besides the spinner. What only fades as the page is scrolled doesn't count. */
   const moving = () =>
     still.page.evaluate(
-      () => document.querySelector(".contacts")!.getAnimations({ subtree: true }).length,
+      () =>
+        document
+          .querySelector(".contacts")!
+          .getAnimations({ subtree: true })
+          .map(({ effect, timeline }) => ({ effect: effect as KeyframeEffect, timeline }))
+          .filter(({ effect }) => !effect.target!.closest(".spinner"))
+          .filter(
+            ({ effect, timeline }) =>
+              timeline === document.timeline ||
+              effect
+                .getKeyframes()
+                .some((frame) =>
+                  ["rotate", "scale", "transform", "translate"].some((way) => way in frame),
+                ),
+          ).length,
     )
   check(`nothing arrives with reduced motion, ${label}`, (await moving()) === 0)
   await swap(still.page).click()
   check(`and nothing moves in the swap, ${label}`, (await moving()) === 0)
   check(`yet the postcard is there, ${label}`, await message(still.page).isVisible())
+  await swap(still.page).click()
+  check(
+    `and copy is back at once, ${label}`,
+    await still.page.locator(".contact-line .copy-button").isVisible(),
+  )
+  await swap(still.page).click()
   await message(still.page).fill("Hello")
+  const lying = await onTheCard(still.page)
+  const slowly = await holdFormspree(still.page, "sent")
   await send(still.page).click()
+  await still.page.locator(".spinner").waitFor()
+  check(
+    `the card stays where it is, and only the spinner goes on, ${label}`,
+    (await moving()) === 0 &&
+      moved(lying, await onTheCard(still.page)) === 0 &&
+      (await still.page
+        .locator(".spinner")
+        .evaluate((spinner) => spinner.getAnimations({ subtree: true }).length)) === 8,
+  )
+  slowly.answer()
   await still.page.locator(".postmark").waitFor()
   check(`nor does the postmark, ${label}`, (await moving()) === 0)
   await still.close()
+}
+
+/** The copy button is only there while the addresses are, and not while they move. */
+async function auditCopyDuringSwap(browser: Browser) {
+  const label = nameOf(browser)
+  const { page, close } = await openThere(browser, { viewport: { width: 1280, height: 800 } })
+  const copy = page.locator(".contact-line .copy-button")
+  /** Presses the swap at these times, and watches every frame until everything has arrived. */
+  const watch = (...times: number[]) =>
+    page.evaluate(async (times) => {
+      const section = document.querySelector<HTMLElement>(".contacts")!
+      const button = section.querySelector<HTMLElement>(".contacts__swap")!
+      const control = section.querySelector(".contact-line__control")!
+      const seen = { frames: 0, tooEarly: 0 }
+      const start = performance.now()
+      const left = [...times]
+      while (left.length > 0 || "gliding" in section.dataset) {
+        if (performance.now() - start >= left[0]!) {
+          left.shift()
+          button.click()
+        }
+        const moving = section.getAnimations({ subtree: true }).some(({ id }) => id === "glide")
+        const shown = getComputedStyle(control).visibility === "visible"
+        seen.frames++
+        if (moving && shown) seen.tooEarly++
+        await new Promise(requestAnimationFrame)
+      }
+      return seen
+    }, times)
+  const ways = [
+    ["to the postcard", [0], false],
+    ["back to the addresses", [0], true],
+    ["to the postcard and back halfway", [0, 250], true],
+    ["to the postcard", [0], false],
+    ["back and around again halfway", [0, 250], false],
+    ["back from there", [0], true],
+  ] as const
+  check(`copy is there at first, ${label}`, await copy.isVisible())
+  for (const [way, times, shown] of ways) {
+    const { frames, tooEarly } = await watch(...times)
+    check(
+      `copy is out of sight while they move, ${way}, ${label}`,
+      frames > 5 && tooEarly === 0,
+      `${tooEarly} of ${frames} frames`,
+    )
+    check(
+      `and ${shown ? "back" : "still gone"} after that, ${way}, ${label}`,
+      (await copy.isVisible()) === shown,
+    )
+  }
+  await copy.click()
+  check(
+    `and works again, ${label}`,
+    await copy
+      .getByText(/Copied|Try again/)
+      .waitFor()
+      .then(
+        () => true,
+        () => false,
+      ),
+  )
+  await close()
 }
 
 /** What is written goes to Formspree once someone sends it, or into the mail, and nowhere else. */
@@ -535,7 +731,8 @@ async function auditMessage(browser: Browser) {
   let left = 0
   page.on("request", () => left++)
 
-  let postcards = await fakeFormspree(context, "slow")
+  const first = await holdFormspree(page, "sent")
+  let { postcards } = first
   await send(page).tap()
   check(
     `an empty card can't be sent, ${label}`,
@@ -566,14 +763,37 @@ async function auditMessage(browser: Browser) {
     (await focused()).includes("postcard-message__send"),
     await focused(),
   )
+  const fields = page.locator(".contacts :is(textarea, input)")
+  /** Tries to get into every field, by touch and from a script, and says whether that ever worked. */
+  async function getsIn() {
+    let inside = false
+    for (const field of await fields.all()) {
+      await field.tap({ force: true })
+      inside ||= await field.evaluate((element) => element === document.activeElement)
+      await field.evaluate((element: HTMLElement) => element.focus())
+      inside ||= await field.evaluate((element) => element === document.activeElement)
+    }
+    return inside
+  }
   check(
-    `the card can't be changed on its way, ${label}`,
-    (await page.locator(".contacts :is(textarea, input):read-only").count()) === 3,
+    `the button says that it has to wait, ${label}`,
+    (await send(page).getAttribute("aria-disabled")) === "true" &&
+      (await send(page).locator(".spinner").isVisible()),
   )
-  check(`and has no postmark yet, ${label}`, (await postmark.count()) === 0)
-  await send(page).tap()
+  check(`there is no way into the card, ${label}`, !(await getsIn()))
+  check(`and it has no postmark yet, ${label}`, (await postmark.count()) === 0)
+  await send(page).tap({ force: true })
+  await send(page).press("Enter")
+  first.answer()
   await page.getByRole("status").getByText("Sent to Phuong Dang.").waitFor()
   check(`the postmark says it was sent, ${label}`, await postmark.isVisible())
+  check(
+    `the button can be pressed again, ${label}`,
+    (await send(page).getAttribute("aria-disabled")) === null &&
+      (await page.locator(".spinner").count()) === 0 &&
+      (await focused()).includes("postcard-message__send"),
+  )
+  check(`there is no way into a sent card either, ${label}`, !(await getsIn()))
   const expected = {
     message: written,
     subject: "A postcard from Mai & Tí",
@@ -615,7 +835,7 @@ async function auditMessage(browser: Browser) {
     check(
       `the message is safe if it can't be sent, ${delivery} ${label}`,
       (await message(page).inputValue()) === written &&
-        (await message(page).isEditable()) &&
+        (await fields.and(page.locator(":enabled")).count()) === 3 &&
         (await postmark.count()) === 0 &&
         postcards.length === 1,
     )
@@ -655,6 +875,14 @@ async function auditMessage(browser: Browser) {
   await replyTo(page).fill("")
   await send(page).tap()
   await postmark.waitFor()
+  check(
+    `their lines are empty then, ${label}`,
+    await page
+      .locator(".postcard-message__input")
+      .evaluateAll((inputs) =>
+        inputs.every((input) => getComputedStyle(input, "::placeholder").opacity === "0"),
+      ),
+  )
   check(
     `the name and address can stay empty, ${label}`,
     JSON.stringify(postcards) ===
@@ -807,10 +1035,150 @@ async function auditReach(browser: Browser) {
   await wide.close()
 }
 
+/** How much of the card there is to see, and how far it is from lying straight. */
+const arrival = (page: Page) =>
+  page.evaluate(() => {
+    const parts = [
+      ".postcard__paper",
+      ".postcard-message__writing",
+      ".postcard__recipient",
+      ".contacts__lines",
+    ].map((part) => getComputedStyle(document.querySelector(part)!))
+    const tilts = parts.map(({ rotate }) => Math.round(Number.parseFloat(rotate) * 100) / 100 || 0)
+    return {
+      opacity: Number(getComputedStyle(document.querySelector(".contacts__stack")!).opacity),
+      tilt: tilts[0]!,
+      inOnePiece: tilts.every((tilt) => tilt === tilts[0]),
+    }
+  })
+
+/** At the top of the page, only the edge of the sheet shows, also behind the toolbar of an iPhone. */
+async function auditTop(browser: Browser, [width, height]: Screen, toolbar: number, still = false) {
+  const label = `${width}x${height}${still ? " with less motion" : ""}, ${nameOf(browser)}`
+  const { page, errors, close } = await openSite(browser, afternoon, {
+    hasTouch: true,
+    reducedMotion: still ? "reduce" : "no-preference",
+    viewport: { width, height },
+  })
+  await coverWithToolbar(page, toolbar)
+  await page.locator(":root[data-skies]").waitFor()
+
+  async function auditEdge(view: string) {
+    // Longer than the sheet needs to come to rest.
+    await page.waitForTimeout(600)
+    const edge = (await page.locator(".sheet").boundingBox())!.y
+    check(
+      `the edge shows above the toolbar, ${view} ${label}`,
+      Math.abs(edge - (height - toolbar - 40)) < 1,
+      String(edge),
+    )
+    // From below the bar and the round corners.
+    const y = Math.ceil(edge) + 34
+    check(
+      `nothing shows below the edge, ${view} ${label}`,
+      await isBlank(page, { x: 0, y, width, height: height - y }),
+    )
+    const touched = await page.evaluate(
+      ([width, top, bottom]) => {
+        const inside: string[] = []
+        for (let y = top; y < bottom; y += 8) {
+          for (let x = 4; x < width; x += 20) {
+            const found = document.elementFromPoint(x, y)
+            if (found?.closest(".contacts__stack")) inside.push(`${found.className} at ${x}, ${y}`)
+          }
+        }
+        return inside
+      },
+      [width, y, height] as const,
+    )
+    check(`nor can it be touched, ${view} ${label}`, touched.length === 0, touched[0])
+  }
+  const scrollToShare = (share: number) =>
+    page.evaluate((share) => {
+      scrollTo({ behavior: "instant", top: share * innerHeight })
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }, share)
+  const isInPlace = async () => {
+    const { opacity, tilt, inOnePiece } = await arrival(page)
+    return opacity === 1 && tilt === 0 && inOnePiece
+  }
+
+  await page.keyboard.press("Shift")
+  await auditEdge("addresses")
+  await goThere(page)
+  await swap(page).tap()
+  await settle(page)
+  check(`the card lies straight once it is up, ${label}`, await isInPlace())
+  await message(page).fill("Still here")
+  await message(page).blur()
+  await scrollToShare(0)
+  await auditEdge("postcard")
+
+  const steps: Awaited<ReturnType<typeof arrival>>[] = []
+  for (const share of [0.07, 0.14, 0.21, 0.6]) {
+    await scrollToShare(share)
+    steps.push(await arrival(page))
+  }
+  const seen = JSON.stringify(steps)
+  const rising = steps.every(
+    ({ opacity, tilt }, index) =>
+      !index || (opacity >= steps[index - 1]!.opacity && tilt >= steps[index - 1]!.tilt),
+  )
+  check(`the card comes up with the sheet, ${label}`, rising && steps[0]!.opacity < 1, seen)
+  check(
+    `${still ? "without moving" : "straightening in one piece"}, ${label}`,
+    steps.every(({ inOnePiece }) => inOnePiece) && steps[0]!.tilt < 0 === !still,
+    seen,
+  )
+  check(`and is there before the sheet is, ${label}`, await isInPlace(), seen)
+  check(
+    `what was written is still on it, ${label}`,
+    (await message(page).inputValue()) === "Still here",
+  )
+
+  // With the keyboard, straight from the top. Browsers don't scroll if some of a field is on the screen.
+  await scrollToShare(0)
+  await page.keyboard.press("Tab")
+  await message(page).focus()
+  await comeToRest(page)
+  const field = (await message(page).boundingBox())!
+  check(
+    `a field with the focus is never hidden, ${label}`,
+    (await isInPlace()) && field.y < height,
+    JSON.stringify({ field, ...(await arrival(page)) }),
+  )
+
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await scrollToShare(1)
+  await send(page).tap()
+  await page.locator(".postcard-message[data-status=sent]").waitFor({ state: "attached" })
+  await settle(page)
+  await scrollToShare(0)
+  await auditEdge("sent card")
+  check(`no errors at the top, ${label}`, errors.length === 0, errors.join("; "))
+  await close()
+}
+
+/** Screens of iPhones, and about how much of them Safari's toolbar covers. */
+const iPhones = [
+  [[320, 568], 60],
+  [[375, 667], 82],
+  [[390, 844], 99],
+  [[414, 896], 98],
+  [[844, 390], 50],
+] as const
+
 export const contactAudits = (browser: Browser, screens: readonly Screen[]) => [
   () => auditSwap(browser),
+  () => auditCopyDuringSwap(browser),
   () => auditMessage(browser),
   () => auditReach(browser),
+  ...iPhones.map(
+    ([screen, toolbar]) =>
+      () =>
+        auditTop(browser, screen, toolbar),
+  ),
+  () => auditTop(browser, [414, 896], 98, true),
   // And the widths on either side of where the card lies down.
   ...[
     ...screens,

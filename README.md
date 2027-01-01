@@ -53,7 +53,7 @@ Run the performance audit on its own. It measures the site without a graphics ca
 
 Changed the name? It is set in a font that holds only its own letters, so that it spans the screen exactly on every device. Run `vpx ./scripts/subset-name-font.ts` to make a new one, then update `--name-width` in `SkyHero.css`: the width of the letters, from the first edge to the last, divided by their font size.
 
-Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city with daylight saving time needs more than that. Then draw the new skyline for the stamp in `Skyline.tsx`, update the city in `index.html` and run `vp run og-image` with the preview server running, to retake the picture used in link previews.
+Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city with daylight saving time needs more than that. Then draw the new skyline for the stamp in `Skyline.tsx`, and a tiny one for the browser's tab in `tabIcon.ts`, and update the city in `index.html`. After a build, with the preview server running, `vp run og-image` retakes the picture used in link previews, and `vp run icons` remakes the icon files.
 
 ## How the sky works
 
@@ -63,6 +63,7 @@ Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city w
 4. One more variable, `--seam`, says where one sky ends and the other begins. Every layer is cut there, including the letters.
 5. A small WebGL renderer adds stars, moon, clouds, wind, rain and snow once the page is idle, both skies on one canvas. It is skipped without a graphics card, steps down on slow devices, and holds still when reduced motion is on.
 6. `useExploring.ts` knows which number, hour and side the visitor is looking into. A finger only ever taps, so that it can always scroll the page.
+7. `tabIcon.ts` draws the postcard's stamp for the browser's tab, under the city's sky, and keeps up with it in the background. It is a drawing of its own, because the real stamp is too fine for 16 pixels. Search results, phones and old browsers get files instead, which always show noon.
 
 Sky text is always pure black or white, whichever is easier to read. White letters would vanish on the white sun, so inside the disc they take the color of the sky. The rest of the page takes its hue from the sky, and its lightness from what stays readable. Tests check the contrast of the sky's text at every height of the sun, which covers any place and season, and of the page's text throughout the day. Both in light and dark, under clear and cloudy skies.
 
@@ -74,13 +75,15 @@ The page covers the background of `<body>`, but browsers use that color around t
 
 ## How the contacts work
 
-`Contacts.css` holds two layouts of the same five links: large in the open, and small on a card. Swapping them only changes an attribute. `useGlide.ts` measures the parts before and after, and lets them move from one place to the other, from wherever they are if a swap is turned around halfway.
+`Contacts.css` holds two layouts of the same five links: large in the open, and small on a card. Swapping them only changes an attribute. `useGlide.ts` measures the parts before and after, and lets them move from one place to the other, from wherever they are if a swap is turned around halfway. Until the last one has arrived, the section has `data-gliding`, which keeps the copy button out of sight.
+
+Until the visitor does anything, the sheet breathes to show that there is something below. `App.css` has the breath, and `useRest.ts` ends it with the first scroll, press or key, without a jump.
 
 Every line on the card is a multiple of `--rule`, the distance between the lines for the message, which is why the lines on both halves meet. A field that is being written in lights up its lines instead of getting a ring.
 
-`sendForm.ts` sends the postcard to [Formspree](https://formspree.io/), and only believes that it arrived if Formspree says so. Then the postmark lands. If not, the message stays on the card, and can go through the visitor's own mail app instead. The free plan passes on 50 a month and holds back the rest. The form has to work without a captcha, because that would be another page.
+`sendForm.ts` sends the postcard to [Formspree](https://formspree.io/), and only believes that it arrived if Formspree says so. Until then the card is in the air, its fields are locked, and the button shows a spinner, for at least 0.7 seconds. Then the postmark lands, and the card stays locked until the visitor writes another. If not, the message stays on the card, and can go through the visitor's own mail app instead. The free plan passes on 50 a month and holds back the rest. The form has to work without a captcha, because that would be another page.
 
-The addresses arrive as one and are dealt out by scrolling, with a scroll-driven animation. Browsers without those show them in place.
+The addresses arrive as one and are dealt out by scrolling, and the postcard rises out of the sheet, with scroll-driven animations. At the top of the page neither shows, because iPhones also draw the page behind Safari's toolbar. Browsers without such animations show them in place.
 
 ## Privacy
 

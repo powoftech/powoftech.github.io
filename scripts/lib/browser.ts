@@ -131,8 +131,8 @@ export interface Site {
   close: () => Promise<void>
 }
 
-/** What Formspree makes of a postcard. "slow" is one it takes its time to accept. */
-export type Delivery = "sent" | "wrong address" | "refused" | "offline" | "slow"
+/** What Formspree makes of a postcard. */
+export type Delivery = "sent" | "wrong address" | "refused" | "offline"
 
 const deliveries = {
   sent: { status: 200, json: { ok: true } },
@@ -143,15 +143,19 @@ const deliveries = {
   refused: { status: 403, json: { error: "Not from here" } },
 } as const
 
-/** Answers for Formspree from now on, and returns the postcards it gets. */
-export async function fakeFormspree(context: BrowserContext, delivery: Delivery) {
+/** Answers for Formspree from now on, and returns the postcards it gets. It can be made to wait. */
+export async function fakeFormspree(
+  context: BrowserContext,
+  delivery: Delivery,
+  until?: Promise<void>,
+) {
   const postcards: Record<string, string>[] = []
   await context.route("https://formspree.io/**", async (route) => {
     postcards.push(Object.fromEntries(new URLSearchParams(route.request().postData() ?? "")))
+    await until
     if (delivery === "offline") return route.abort()
-    if (delivery === "slow") await new Promise((resolve) => setTimeout(resolve, 1000))
     return route.fulfill({
-      ...deliveries[delivery === "slow" ? "sent" : delivery],
+      ...deliveries[delivery],
       headers: { "Access-Control-Allow-Origin": "*" },
     })
   })
@@ -210,6 +214,23 @@ export async function openSite(
   await fakeFormspree(context, "sent")
   await page.goto(siteUrl + hash, { waitUntil: "load" })
   return { page, errors, requests, close: () => context.close() }
+}
+
+/**
+ * Opens the page again as if a toolbar covered the lowest part of the screen, as in Safari on iPhones,
+ * which still draws the page behind it. What goes by the smallest screen ends above it.
+ */
+export async function coverWithToolbar(page: Page, height: number): Promise<void> {
+  await page.route(/(\/|\.css)$/, async (route) => {
+    const response = await route.fetch()
+    const text = await response.text()
+    const body = text.replace(
+      /([\d.]+)svh/g,
+      (_, share) => `calc(${share}lvh - ${(share / 100) * height}px)`,
+    )
+    return route.fulfill({ response, body })
+  })
+  await page.reload({ waitUntil: "load" })
 }
 
 /** Runs independent jobs a few at a time. One that throws is reported, and the rest carry on. */

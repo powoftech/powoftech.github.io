@@ -19,8 +19,8 @@ export const profile = {
 } as const
 
 export const socialLinks = [
+  { name: "LinkedIn", url: `https://linkedin.com/in/${username}` },
   { name: "GitHub", url: `https://github.com/${username}` },
   { name: "GitLab", url: `https://gitlab.com/${username}` },
-  { name: "LinkedIn", url: `https://linkedin.com/in/${username}` },
   { name: "X", url: `https://x.com/${username}` },
 ] as const

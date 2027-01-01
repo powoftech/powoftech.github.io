@@ -24,7 +24,7 @@
   font-weight: 600;
 }
 
-.pill:active {
+.pill:not([aria-disabled="true"]):active {
   opacity: 0.7;
 }
 
@@ -42,8 +42,19 @@
   }
 }
 
+/* Steps back, but still says something. */
+.pill[data-tone][aria-disabled="true"] {
+  background: var(--fill);
+  color: var(--label-secondary);
+  cursor: default;
+}
+
 @media (forced-colors: active) {
   .pill {
     border: 1px solid;
+  }
+
+  .pill[data-tone][aria-disabled="true"] {
+    color: GrayText;
   }
 }
