@@ -45,6 +45,13 @@
   container-type: inline-size;
 }
 
+/* The narrowest phones. "Unhealthy for some" just fits into a line, and two lines are all there is. */
+@container (max-width: 8.75rem) {
+  .place-weather__detail {
+    letter-spacing: -0.02em;
+  }
+}
+
 /* Too narrow for both in one line. */
 @container (max-width: 17.99rem) {
   .place-weather__lead {

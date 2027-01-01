@@ -22,7 +22,7 @@ const without = (selector: string) => `
 type Band = { x: number; y: number; width: number; height: number }
 
 /** Waits until the browser has drawn the last change, which can take a while when it is busy. */
-const redraw = (page: Page) =>
+export const redraw = (page: Page) =>
   page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -30,11 +30,26 @@ const redraw = (page: Page) =>
       }),
   )
 
-/** Photographs part of the screen under a temporary stylesheet. The picture has to be still. */
+/**
+ * Photographs part of a screen that holds still, until two pictures in a row are the same. A busy
+ * browser can leave out a whole layer at first.
+ */
+export async function photographStill(page: Page, clip: Band): Promise<Buffer> {
+  let picture = await page.screenshot({ animations: "disabled", clip })
+  for (let tries = 0; tries < 10; tries++) {
+    const previous = picture
+    await redraw(page)
+    picture = await page.screenshot({ animations: "disabled", clip })
+    if (picture.equals(previous)) break
+  }
+  return picture
+}
+
+/** The same, under a temporary stylesheet. */
 async function photograph(page: Page, clip: Band, styles?: string): Promise<string> {
   const sheet = styles ? await page.addStyleTag({ content: styles }) : null
   await redraw(page)
-  const picture = await page.screenshot({ animations: "disabled", clip })
+  const picture = await photographStill(page, clip)
   await sheet?.evaluate((element) => (element as HTMLStyleElement).remove())
   return picture.toString("base64")
 }
@@ -142,5 +157,22 @@ export async function isBlank(page: Page, clip: Band): Promise<boolean> {
     context.drawImage(image, 0, 0)
     const { data } = context.getImageData(0, 0, image.width, image.height)
     return data.every((shade, index) => Math.abs(shade - data[index % 4]!) <= 1)
+  }, picture)
+}
+
+/** How red every pixel in that part of the screen is, row by row, under a temporary stylesheet. */
+export async function readReds(page: Page, clip: Band, styles: string): Promise<number[]> {
+  const picture = await photograph(page, clip, styles)
+  return page.evaluate(async (picture) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${picture}`
+    await image.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext("2d")!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, image.width, image.height)
+    return Array.from({ length: data.length / 4 }, (_, index) => data[index * 4]!)
   }, picture)
 }

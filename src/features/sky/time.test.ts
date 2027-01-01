@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import { berlin, home, sydney } from "./testing"
-import { formatClock, formatDate, formatHour, minutesIntoDay } from "./time"
+import { daysFrom, formatClock, formatDate, formatHour, HOUR, minutesIntoDay } from "./time"
 
 describe("the time in a place", () => {
   // Half past midnight in the city, and still the day before in Berlin.
@@ -33,6 +33,24 @@ describe("the time in a place", () => {
     expect(formatClock(0)).toBe("12:00 AM")
     expect(formatClock(720)).toBe("12:00 PM")
     expect(formatClock(1439.9)).toBe("11:59 PM")
-    expect([0, 9, 12, 23].map(formatHour)).toEqual(["12 AM", "9 AM", "12 PM", "11 PM"])
+    expect([0, 9, 12, 23].map((hour) => formatHour(hour * 60))).toEqual([
+      "12 AM",
+      "9 AM",
+      "12 PM",
+      "11 PM",
+    ])
+  })
+
+  it("keeps the minutes of a place that is half an hour off", () => {
+    expect(formatHour(19.5 * 60)).toBe("7:30 PM")
+  })
+
+  it("can be another day somewhere else", () => {
+    const [now, evening] = [Date.parse("2027-01-01T14:00+07:00"), 9 * HOUR]
+    expect([home, berlin].map((place) => daysFrom(now, now, place))).toEqual([0, 0])
+    expect([home, berlin, sydney].map((place) => daysFrom(now, now + evening, place))).toEqual([
+      0, 0, 1,
+    ])
+    expect([home, berlin].map((place) => daysFrom(now, now - evening, place))).toEqual([0, -1])
   })
 })

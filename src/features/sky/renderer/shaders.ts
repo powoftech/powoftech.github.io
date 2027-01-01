@@ -55,8 +55,8 @@ precision highp float;
 uniform vec2 size, sun, moon, moonLight;
 uniform float left, time, cloud, rain, snow, darkness, density, moonRadius, moonFraction;
 // Wind blows to the right when positive. Drift and travel are how far it has carried things.
-uniform float gust, drift, travel;
-uniform vec3 lit, shade;
+uniform float gust, drift, travel, dust;
+uniform vec3 lit, shade, grit;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -174,6 +174,27 @@ float drawWind(vec2 pixel) {
   return streaks * 0.75;
 }
 
+// Specks that hang in the air and go where the wind goes. Few at first, then more and more.
+float drawDust(vec2 pixel) {
+  float specks = 0.0;
+  for (int layer = 0; layer < 3; layer++) {
+    float depth = float(layer);
+    float scale = (19.0 + depth * 10.0) * density;
+    vec2 p = pixel / scale + depth * 7.7;
+    p.x -= drift * 30.0;
+    p.y += 0.3 * sin(time * 0.4 + p.x * 0.5 + depth * 2.0);
+    vec2 cell = floor(p);
+    float seed = hash(cell + depth * 23.0);
+    float present = step(hash(cell.yx + depth * 37.0), dust * dust);
+    vec2 middle = 0.5 + 0.7 * (vec2(seed, fract(seed * 57.0)) - 0.5);
+    float size = fract(seed * 91.0);
+    float radius = mix(0.055, 0.12, size * size);
+    specks += present * mix(0.35, 0.75, size)
+      * smoothstep(radius, radius * 0.3, length(fract(p) - middle));
+  }
+  return min(specks, 1.0);
+}
+
 void main() {
   vec2 pixel = vec2(gl_FragCoord.x - left, size.y - gl_FragCoord.y);
   vec2 place = pixel / size;
@@ -184,6 +205,7 @@ void main() {
     if (snow > 0.0) color = over(vec4(drawSnow(pixel) * snow), color);
   }
   if (abs(gust) > 0.01) color = over(vec4(drawWind(pixel)), color);
+  if (dust > 0.001) color = over(vec4(grit, 1.0) * drawDust(pixel), color);
   color *= smoothstep(1.0, 0.8, place.y);
 }
 `

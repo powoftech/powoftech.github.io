@@ -7,7 +7,11 @@ export const copy = {
   sky: {
     home: "I’m in",
     visitor: "You’re near",
+    yesterday: "Yesterday in",
+    tomorrow: "Tomorrow in",
     now: "now",
+    back: "back to now",
+    unknown: "–",
   },
   connect: {
     title: "Connect",
@@ -47,17 +51,23 @@ export const copy = {
     failedStatus: "The browser blocked copying. Select the address and copy it instead.",
   },
   footer: {
+    and: "and",
+    /** Kept short, because on a small phone they share the screen with the contacts. */
     credits: [
-      { text: "Weather from", name: "Open-Meteo", url: "https://open-meteo.com/" },
       {
-        text: "Your city was guessed from your IP address by",
-        name: "GeoJS",
-        url: "https://www.geojs.io/",
+        text: "Weather from",
+        sources: [
+          { name: "Open-Meteo", url: "https://open-meteo.com/" },
+          { name: "Copernicus", url: "https://atmosphere.copernicus.eu/" },
+        ],
+      },
+      {
+        text: "City guessed from your IP address by",
+        sources: [{ name: "GeoJS", url: "https://www.geojs.io/" }],
       },
       {
         text: "Postcards are sent through",
-        name: "Formspree",
-        url: "https://formspree.io/",
+        sources: [{ name: "Formspree", url: "https://formspree.io/" }],
         only: "postcard",
       },
     ],

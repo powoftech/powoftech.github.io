@@ -13,9 +13,6 @@
   grid-template-rows: subgrid;
   pointer-events: none;
   position: relative;
-  transition:
-    --level 1s cubic-bezier(0.3, 0.7, 0.2, 1),
-    --lean 700ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 .sky-pane[data-side="visitor"] {
@@ -38,20 +35,30 @@
   --sun-reach: var(--tail-room);
 
   container-type: size;
+  grid-area: 1 / 1;
+  position: relative;
+}
+
+.sky-pane__line {
+  container-type: size;
+  grid-area: 1 / 1;
   position: relative;
 }
 
 /*
- * Between the top of the screen and the top of the letters, with room for the label above it. Where
- * there is hardly any sky it covers the letters, because Safari draws a line without any height in
- * the corner.
+ * Between the top of the screen and the top of the letters. Above it there is room for the label, and
+ * if possible for the drop of glass below that. Where there is hardly any sky it covers the letters,
+ * because Safari draws a line without any height in the corner.
  */
 .sky-pane .day-line {
+  --top: clamp(2.625rem, 20cqh, 4.25rem);
+  --above: clamp(0.625rem, var(--top) - 2.25rem, 1.5rem);
+
   bottom: calc(var(--name-height) + 1.25rem);
   left: 0;
   min-height: 1rem;
   position: absolute;
-  top: clamp(2.625rem, 20cqh, 3.75rem);
+  top: var(--top);
   translate: calc(var(--start) * 100cqw) 0;
   width: calc(var(--share) * 100cqw);
 }
@@ -70,6 +77,7 @@
 }
 
 .sky-pane__words {
+  grid-area: 2 / 1;
   padding: var(--tail-room) 0 calc(var(--sheet-radius) + var(--foot));
   position: relative;
 }

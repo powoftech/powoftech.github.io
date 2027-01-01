@@ -1,9 +1,10 @@
 /*
- * Expects a sky around it that sets --sun-size, --sun-left and --sun-top, and --sun-reach: how far
- * its light falls on the ground. See SkyPane.css.
+ * Expects a sky around it that sets --sun-size, --sun-left and --sun-top, --name-height, and
+ * --sun-reach: how far its light falls on the ground. See SkyPane.css.
  */
 .sun,
-.sun-glow {
+.sun-glow,
+.sun-rings {
   height: var(--size);
   left: 0;
   margin: calc(var(--size) / -2);
@@ -23,10 +24,57 @@
 }
 
 /* The feet of the letters end just above the horizon, so the sun has to as well. */
-.sun-window {
+.sun-window,
+.sun-halo {
   inset: 0 0 1px;
   overflow: clip;
   position: absolute;
+}
+
+/*
+ * Like the clouds, the rings thin out behind the letters. Left out while there are none: otherwise a
+ * phone works all of this out again for every frame in which a sky slides.
+ */
+.sun-halo {
+  display: none;
+  mask-image: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.2) var(--name-height),
+    #000000 calc(var(--name-height) + 2rem)
+  );
+  transition: display 1s allow-discrete;
+}
+
+[data-acting="uv"] > * > .sun-halo {
+  display: block;
+  transition: none;
+}
+
+/*
+ * Each ring is as far from the last one as the first one from the sun. All of them are there, and
+ * uncovered from the sun outward. They show at night as well, for an hour of the day that is being
+ * looked at. Around white letters they are fainter, like the glare.
+ */
+.sun-rings {
+  /* The sun is four of them from its middle to its edge, which is what lines the rings up with it. */
+  --gap: calc(var(--sun-size) / 8);
+  --radius: calc(4 * var(--gap));
+  --size: calc(var(--sun-size) + 34 * var(--gap));
+  --reach: calc(var(--radius) + (var(--rings) + 0.5) * var(--gap));
+
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 calc(var(--gap) - 2.5px),
+    #ffffff calc(var(--gap) - 1.75px) calc(var(--gap) - 0.75px),
+    transparent var(--gap)
+  );
+  mask-image: radial-gradient(
+    circle,
+    transparent calc(var(--radius) + 0.5 * var(--gap)),
+    #000000 calc(var(--radius) + 0.5 * var(--gap)) calc(var(--reach) - 1px),
+    transparent var(--reach)
+  );
+  opacity: calc(min(1, var(--rings)) * (0.35 + 0.6 * var(--glare)));
 }
 
 /* The light around it goes past the horizon, and is gone where the words begin. */

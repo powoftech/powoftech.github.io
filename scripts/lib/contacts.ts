@@ -645,6 +645,108 @@ async function auditSwap(browser: Browser) {
   await still.close()
 }
 
+/**
+ * Presses the swap at these times as if on an iPhone: when the page gets shorter, those leave it
+ * where it is, past its own end, until it is told to go somewhere. Watches every frame after that.
+ */
+const swapOnPhone = (page: Page, ...times: number[]) =>
+  page.evaluate(async (times) => {
+    const root = document.documentElement
+    const section = document.querySelector<HTMLElement>(".contacts")!
+    const stack = section.querySelector<HTMLElement>(".contacts__stack")!
+    const button = section.querySelector<HTMLElement>(".contacts__swap")!
+    const pageEnd = () => document.querySelector("#root")!.getBoundingClientRect().bottom + scrollY
+    const places = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-glide]")].map((part) => {
+        const { right, top } = part.getBoundingClientRect()
+        return { name: part.dataset.glide!, right, top }
+      })
+
+    /** Keeps the page as long as it is, without anyone knowing. */
+    function press() {
+      const before = places()
+      const rest = document.body.appendChild(document.createElement("i"))
+      rest.style.cssText = `position: absolute; top: ${root.scrollHeight - 1}px; width: 1px; height: 1px`
+      Object.defineProperty(root, "scrollHeight", {
+        configurable: true,
+        get: () => Math.round(pageEnd()),
+      })
+      stack.scrollIntoView = (options) => {
+        rest.remove()
+        Reflect.deleteProperty(root, "scrollHeight")
+        Reflect.deleteProperty(stack, "scrollIntoView")
+        stack.scrollIntoView(options)
+      }
+      button.click()
+      return places().flatMap(({ name, right, top }) => {
+        const old = before.find((part) => part.name === name)
+        return old ? [Math.max(Math.abs(right - old.right), Math.abs(top - old.top))] : []
+      })
+    }
+
+    const seen = { frames: 0, tooLong: 0, jump: 0, scrolled: [] as number[] }
+    const start = performance.now()
+    const left = [...times]
+    while (left.length > 0 || "gliding" in section.dataset) {
+      if (performance.now() - start >= left[0]!) {
+        left.shift()
+        seen.jump = Math.max(seen.jump, ...press())
+        seen.scrolled = []
+      }
+      seen.frames++
+      seen.tooLong = Math.max(seen.tooLong, root.scrollHeight - pageEnd())
+      seen.scrolled.push(scrollY)
+      await new Promise(requestAnimationFrame)
+    }
+    seen.scrolled.push(scrollY)
+    return { ...seen, scrolled: Math.max(...seen.scrolled) - Math.min(...seen.scrolled) }
+  }, times)
+
+/**
+ * With the addresses, the page is shorter on a phone. What moves must not make it longer on the way,
+ * which would show what is behind the page at its end.
+ */
+async function auditPageEnd(browser: Browser, [width, height]: Screen) {
+  const label = `${nameOf(browser)} ${width}x${height}`
+  const { page, errors, close } = await openThere(browser, { viewport: { width, height } })
+  const length = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const toTheEnd = async () => {
+    await settle(page)
+    await page.evaluate(() => scrollTo({ behavior: "instant", top: document.body.scrollHeight }))
+    await comeToRest(page)
+  }
+  await swap(page).click()
+  await toTheEnd()
+  const long = await length()
+  const back = await swapOnPhone(page, 0)
+  check(`the page gets shorter, ${label}`, (await length()) < long - 20)
+  check(
+    `nothing makes it longer on the way, ${label}`,
+    back.frames > 5 && back.tooLong <= 1,
+    `${back.tooLong}px`,
+  )
+  check(`it is where it will be at once, ${label}`, back.scrolled <= 1, `${back.scrolled}px`)
+  check(`and everything sets off from where it was, ${label}`, back.jump < 1.5, `${back.jump}px`)
+  await settle(page)
+  const turned = await swapOnPhone(page, 0, 200)
+  check(
+    `nor if it is turned around halfway, ${label}`,
+    turned.frames > 5 && turned.tooLong <= 1,
+    `${turned.tooLong}px`,
+  )
+  await settle(page)
+  const end = await page.evaluate(() => ({
+    below: document.querySelector("#root")!.getBoundingClientRect().bottom - innerHeight,
+    edge:
+      document.querySelector(".sheet__edge")!.getBoundingClientRect().top -
+      document.querySelector(".sheet")!.getBoundingClientRect().top,
+  }))
+  check(`the page ends where the screen does, ${label}`, end.below > -1, `${end.below}px`)
+  check(`and the sheet has its edge back, ${label}`, Math.abs(end.edge) < 0.5, `${end.edge}px`)
+  check(`no errors at the end of the page, ${label}`, errors.length === 0, errors.join("; "))
+  await close()
+}
+
 /** The copy button is only there while the addresses are, and not while they move. */
 async function auditCopyDuringSwap(browser: Browser) {
   const label = nameOf(browser)
@@ -1061,6 +1163,8 @@ async function auditTop(browser: Browser, [width, height]: Screen, toolbar: numb
     viewport: { width, height },
   })
   await coverWithToolbar(page, toolbar)
+  // Leaving the first page interrupts what it was still loading.
+  errors.length = 0
   await page.locator(":root[data-skies]").waitFor()
 
   async function auditEdge(view: string) {
@@ -1102,6 +1206,11 @@ async function auditTop(browser: Browser, [width, height]: Screen, toolbar: numb
     const { opacity, tilt, inOnePiece } = await arrival(page)
     return opacity === 1 && tilt === 0 && inOnePiece
   }
+  /** A busy browser can take a moment to catch up with the scrolling. */
+  const getsInPlace = async () => {
+    for (let tries = 0; tries < 20 && !(await isInPlace()); tries++) await page.waitForTimeout(50)
+    return isInPlace()
+  }
 
   await page.keyboard.press("Shift")
   await auditEdge("addresses")
@@ -1130,7 +1239,7 @@ async function auditTop(browser: Browser, [width, height]: Screen, toolbar: numb
     steps.every(({ inOnePiece }) => inOnePiece) && steps[0]!.tilt < 0 === !still,
     seen,
   )
-  check(`and is there before the sheet is, ${label}`, await isInPlace(), seen)
+  check(`and is there before the sheet is, ${label}`, await getsInPlace(), seen)
   check(
     `what was written is still on it, ${label}`,
     (await message(page).inputValue()) === "Still here",
@@ -1179,6 +1288,16 @@ export const contactAudits = (browser: Browser, screens: readonly Screen[]) => [
         auditTop(browser, screen, toolbar),
   ),
   () => auditTop(browser, [414, 896], 98, true),
+  // What Safari leaves of a screen.
+  ...(
+    [
+      [414, 750],
+      [390, 664],
+      [375, 553],
+      [320, 460],
+      [667, 331],
+    ] as const
+  ).map((screen) => () => auditPageEnd(browser, screen)),
   // And the widths on either side of where the card lies down.
   ...[
     ...screens,

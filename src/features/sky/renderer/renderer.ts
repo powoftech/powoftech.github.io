@@ -19,11 +19,15 @@ export interface Scene {
   snow: number
   /** Streaks of wind, from -1 for blowing left to 1 for blowing right. */
   gust: number
-  /** How far the wind has carried the clouds, and the streaks. */
+  /** How polluted the air is, from 0 to 1. */
+  dust: number
+  /** How far the wind has carried the clouds and the dust, and the streaks. */
   drift: number
   travel: number
+  /** The colors of clouds, and of specks of dust. */
   lit: string
   shade: string
+  grit: string
 }
 
 /** A scene, and the part of the width it covers, as fractions. */
@@ -154,6 +158,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
       rain: scene.rain,
       snow: scene.snow,
       gust: scene.gust,
+      dust: scene.dust,
       drift: scene.drift,
       travel: scene.travel,
       sun: [scene.sun.x, scene.sun.y],
@@ -164,6 +169,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
       moonLight: [-Math.sin(litEdge), -Math.cos(litEdge)],
       lit: hexToRgb(scene.lit),
       shade: hexToRgb(scene.shade),
+      grit: hexToRgb(scene.grit),
     }
 
     if (scene.darkness > 0) {

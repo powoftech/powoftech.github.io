@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 
-import { home } from "./testing"
-import { describeWeather, loadWeather, parseWeather } from "./weather"
+import { conditions, forecast, home, instantAt, newYork } from "./testing"
+import { HOUR } from "./time"
+import {
+  dayFrom,
+  describeWeather,
+  hourAt,
+  loadWeather,
+  parseWeather,
+  rangeOf,
+  weatherAt,
+} from "./weather"
 
 const NOW = Date.parse("2027-01-01T12:00:00+07:00")
 
-const allDay = (value: number) => Array.from({ length: 24 }, () => value)
+const always = (value: number) => Array.from({ length: 72 }, () => value)
+const times = ["2026-12-31", "2027-01-01", "2027-01-02"].flatMap((date) =>
+  Array.from({ length: 24 }, (_, hour) => `${date}T${String(hour).padStart(2, "0")}:00`),
+)
 
 function response(current: Record<string, unknown> = {}, hourly: Record<string, unknown> = {}) {
   return {
@@ -20,17 +32,20 @@ function response(current: Record<string, unknown> = {}, hourly: Record<string, 
       wind_speed_10m: 8,
       wind_direction_10m: 120,
       relative_humidity_2m: 70,
+      uv_index: 6.4,
       ...current,
     },
     hourly: {
-      cloud_cover: Array.from({ length: 24 }, (_, hour) => hour * 4),
-      precipitation: allDay(0),
-      weather_code: allDay(3),
-      temperature_2m: allDay(28),
-      precipitation_probability: Array.from({ length: 24 }, (_, hour) => hour),
-      wind_speed_10m: allDay(5),
-      wind_direction_10m: allDay(90),
-      relative_humidity_2m: allDay(75),
+      time: times,
+      cloud_cover: times.map((_, hour) => hour),
+      precipitation: always(0),
+      weather_code: always(3),
+      temperature_2m: always(28),
+      precipitation_probability: times.map((_, hour) => hour),
+      wind_speed_10m: always(5),
+      wind_direction_10m: always(90),
+      relative_humidity_2m: always(75),
+      uv_index: always(3),
       ...hourly,
     },
   }
@@ -82,11 +97,28 @@ describe("parseWeather", () => {
       snow: false,
       description: "raining",
       temperature: 30.4,
-      chance: 12,
+      chance: 36,
       wind: 8,
       windFrom: 120,
       humidity: 70,
+      uv: 6.4,
+      air: null,
     })
+  })
+
+  it("has every hour from yesterday to tomorrow", () => {
+    const { start, hourly } = parseWeather(response())
+    expect(start).toBe(instantAt("2026-12-31", 0))
+    expect(hourly).toHaveLength(72)
+    expect(hourly[36]).toMatchObject({ cloud: 0.36, chance: 36, temperature: 28 })
+  })
+
+  it("keeps the rest of the weather when there is no UV index", () => {
+    const { current, hourly } = parseWeather(
+      response({ uv_index: undefined }, { uv_index: undefined }),
+    )
+    expect([current.uv, hourly[12]!.uv]).toEqual([null, null])
+    expect(current.temperature).toBe(30.4)
   })
 
   it.each([
@@ -99,15 +131,70 @@ describe("parseWeather", () => {
   })
 
   it.each([
-    ["an hour is missing", response({}, { temperature_2m: allDay(28).slice(1) })],
+    ["an hour is missing", response({}, { temperature_2m: always(28).slice(1) })],
     [
       "a value is empty",
-      response({}, { precipitation_probability: [...allDay(0).slice(1), null] }),
+      response({}, { precipitation_probability: [...always(0).slice(1), null] }),
     ],
     ["a field is missing", response({ wind_speed_10m: undefined })],
     ["it is something else", { current: {} }],
   ])("throws when %s", (_, malformed) => {
     expect(() => parseWeather(malformed)).toThrow(TypeError)
+  })
+})
+
+describe("the weather at a moment", () => {
+  const now = instantAt("2027-01-01", "14:20")
+  const at = (time: string, date = "2027-01-01") => instantAt(date, time)
+  // A tenth more cloud with every hour from 2 PM on, and overcast right now.
+  const clouding = {
+    ...forecast({}, (hour) => ({
+      cloud: Math.min(1, Math.max(0, (hour - 14) / 10)),
+      temperature: hour,
+    })),
+    current: conditions({ cloud: 1, temperature: 40 }),
+  }
+  const cloudAt = (time: string) => weatherAt(clouding, at(time), now).cloud
+
+  it("is the observation now, and the forecast at a full hour", () => {
+    expect(weatherAt(clouding, now, now)).toEqual(clouding.current)
+    expect(weatherAt(clouding, at("18:00"), now)).toEqual(hourAt(clouding, at("18:00")))
+    expect(weatherAt(clouding, at("14:00"), now)).toEqual(hourAt(clouding, at("14:00")))
+  })
+
+  it("changes gradually in between", () => {
+    expect(cloudAt("18:30")).toBeCloseTo(0.45)
+    expect(cloudAt("14:10")).toBeCloseTo(0.5)
+    expect(cloudAt("14:40")).toBeCloseTo(0.55)
+    const minutes = Array.from({ length: 180 }, (_, minute) => minute * 60_000)
+    const clouds = minutes.map((minute) => weatherAt(clouding, at("13:00") + minute, now).cloud)
+    const jumps = clouds.slice(1).map((cloud, index) => Math.abs(cloud - clouds[index]!))
+    expect(Math.max(...jumps)).toBeLessThan(0.06)
+  })
+
+  it("is that of the nearest hour where the forecast ends", () => {
+    expect(hourAt(clouding, at("5:00", "2026-12-20")).temperature).toBe(-24)
+    expect(hourAt(clouding, at("5:00", "2027-01-20")).temperature).toBe(47)
+    expect(weatherAt(clouding, at("5:00", "2027-01-20"), now).cloud).toBe(1)
+  })
+
+  it("comes in whole days", () => {
+    const midnight = at("0:00")
+    const hours = (from: number) => dayFrom(clouding, from).map(({ temperature }) => temperature)
+    expect(hours(midnight)).toEqual(Array.from({ length: 24 }, (_, hour) => hour))
+    expect(hours(midnight - 24 * HOUR)[0]).toBe(-24)
+    expect(hours(midnight + 24 * HOUR).at(-1)).toBe(47)
+    expect(hours(midnight + 48 * HOUR)).toEqual([])
+    expect(hours(midnight - 48 * HOUR)).toEqual([])
+  })
+
+  it("is known for both places within a range", () => {
+    const there = forecast({}, undefined, newYork)
+    expect(rangeOf([clouding])).toEqual([at("0:00", "2026-12-31"), at("23:00", "2027-01-02")])
+    expect(rangeOf([clouding, there])).toEqual([
+      instantAt("2026-12-31", 0, newYork),
+      at("23:00", "2027-01-02"),
+    ])
   })
 })
 

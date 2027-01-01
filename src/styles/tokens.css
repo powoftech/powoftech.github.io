@@ -112,6 +112,32 @@
   syntax: "<number>";
 }
 
+@property --dust {
+  inherits: true;
+  initial-value: 0;
+  syntax: "<number>";
+}
+
+@property --rings {
+  inherits: true;
+  initial-value: 0;
+  syntax: "<number>";
+}
+
+/* The room between the line of the day and the label above it. See DayLine.css. */
+@property --above {
+  inherits: true;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
+/* The radius of the gap in the line of the day under its drop of glass. */
+@property --clearing {
+  inherits: false;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
 /* Registered as colors so the sky, and the page with it, can glide between two moments. */
 @property --sky-zenith {
   inherits: true;
@@ -128,6 +154,13 @@
 @property --sky-horizon {
   inherits: true;
   initial-value: #c9ecea;
+  syntax: "<color>";
+}
+
+/* The top of the sky on its way to another hour, for <body> alone. Nothing else is styled again. */
+@property --surround {
+  inherits: false;
+  initial-value: transparent;
   syntax: "<color>";
 }
 

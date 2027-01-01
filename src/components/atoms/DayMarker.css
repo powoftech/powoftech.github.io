@@ -1,0 +1,147 @@
+/* Goes where the line of the day says. See DayLine.css. */
+.day-marker__line,
+.day-marker__dot,
+.day-marker__drop,
+.day-marker__label {
+  left: 0;
+  position: absolute;
+}
+
+.day-marker__line {
+  background: linear-gradient(
+      var(--sky-ink) calc(50% - var(--clearing)),
+      transparent 0 calc(50% + var(--clearing)),
+      var(--sky-ink) 0
+    )
+    0 0 / 100% calc(200cqh + 2 * var(--above));
+  bottom: 0;
+  margin-left: -0.5px;
+  opacity: 0.35;
+  top: calc(var(--above) * -1);
+  width: 1px;
+}
+
+.day-marker__dot,
+.day-marker__drop {
+  border-radius: 50%;
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  top: 0;
+  width: var(--size);
+}
+
+/* A border and not a shadow, which Windows leaves out of its high-contrast colors. */
+.day-marker__dot {
+  --size: 0.875rem;
+
+  background: var(--sky-shade);
+  border: 2.5px solid var(--sky-ink);
+  transition:
+    opacity 200ms 100ms,
+    scale var(--swell);
+}
+
+[data-lifted] > .day-marker__dot {
+  opacity: 0;
+  scale: 2.4;
+  transition-delay: 0s;
+}
+
+/*
+ * Clear glass. What it magnifies is drawn once more inside it, larger, because Safari can't bend
+ * what is behind an element.
+ */
+.day-marker__drop {
+  --size: var(--drop);
+
+  background: color-mix(in srgb, var(--sky-shade) 14%, transparent);
+  box-shadow: 0 0.25rem 0.875rem #00000029;
+  opacity: 0;
+  overflow: clip;
+  scale: 0.32;
+  transition:
+    opacity 180ms,
+    scale var(--swell),
+    visibility 350ms;
+  visibility: hidden;
+}
+
+[data-lifted] > .day-marker__drop {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+}
+
+.day-marker__lens {
+  left: 50%;
+  position: absolute;
+  top: 50%;
+}
+
+.day-marker__lens .day-line__stroke {
+  stroke-width: 4.5;
+}
+
+/* The light along its edge. */
+.day-marker__drop::after {
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px #ffffff80,
+    inset 2px 3px 4px -1px #ffffffe6,
+    inset -2px -3px 5px -1px #ffffff99,
+    inset 0 -6px 10px -4px #00000024;
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+/* The colors of the number that is open. */
+.day-marker__label {
+  align-items: center;
+  background: var(--sky-ink);
+  border-radius: 999px;
+  bottom: calc(100% + var(--above));
+  color: var(--sky-shade);
+  display: flex;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  gap: 0.25rem;
+  line-height: 1.625rem;
+  padding-inline: 0.75rem;
+  white-space: nowrap;
+}
+
+/* While an hour is pinned. It goes back to now. */
+button.day-marker__label {
+  padding-right: 0.5rem;
+  pointer-events: auto;
+}
+
+/* 44 pixels high, for a finger. */
+button.day-marker__label::before {
+  content: "";
+  inset: -0.5625rem 0;
+  position: absolute;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .day-marker__line {
+    opacity: 0.6;
+  }
+
+  .day-marker__drop {
+    background: var(--sky-shade);
+  }
+
+  .day-marker__drop::after {
+    box-shadow: inset 0 0 0 2px var(--sky-ink);
+  }
+}
+
+@media (forced-colors: active) {
+  .day-marker__drop::after,
+  .day-marker__label {
+    border: 1px solid CanvasText;
+  }
+}

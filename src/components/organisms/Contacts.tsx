@@ -34,7 +34,8 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
   const [opened, setOpened] = useState(false)
   const section = useRef<HTMLElement>(null)
   const stack = useRef<HTMLDivElement>(null)
-  const glide = useGlide(section)
+  // A short screen can't show both without moving the page. Nothing moves where it can.
+  const glide = useGlide(section, stack)
   const { status, send, startOver } = useSendForm(profile.postcardForm)
   const isPostcard = view === "postcard"
   const stamp = <SkyStamp glide="stamp" />
@@ -44,8 +45,6 @@ export function Contacts({ today, visitorCity }: ContactsProps) {
       setView(isPostcard ? "addresses" : "postcard")
       setOpened(true)
     })
-    // A short screen can't show both without moving the page. Nothing happens where it can.
-    stack.current?.scrollIntoView({ block: "nearest" })
   }
 
   return (

@@ -16,6 +16,13 @@
 #root {
   background: var(--sheet);
   min-height: calc(100svh - var(--sheet-peek) + 100dvh - var(--sheet-gap));
+  /* Whatever moves past the end of the page, it must not make it longer. */
+  overflow-y: clip;
+}
+
+/* useGlide.ts says where the page goes then. Browsers would hold on to a part that moves, and follow. */
+#root:has([data-gliding]) {
+  overflow-anchor: none;
 }
 
 /*
@@ -24,17 +31,33 @@
  * the handle has room to turn into a button.
  */
 .sheet {
+  /* The smallest screen, so that nothing in the middle moves when toolbars come and go. */
+  --shortest: calc(100svh - var(--sheet-gap) - var(--footer));
+
   background: var(--sheet);
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
   display: flex;
   flex-direction: column;
+  isolation: isolate;
   margin-top: calc(var(--sheet-radius) * -1);
-  /* The smallest screen, so that nothing in the middle moves when toolbars come and go. */
-  min-height: calc(100svh - var(--sheet-gap) - var(--footer));
+  min-height: var(--shortest);
   padding-top: var(--sheet-head);
   position: relative;
   /* For the addresses on it, which arrive as it comes up. See Contacts.css. */
   view-timeline: --sheet;
+}
+
+/*
+ * The same again behind what is on it. When the page gets shorter, this comes down from where the
+ * edge was before, while everything on the sheet finds its own way. See useGlide.ts.
+ */
+.sheet__edge {
+  background: inherit;
+  border-radius: inherit;
+  height: var(--shortest);
+  inset: 0 0 auto;
+  position: absolute;
+  z-index: -1;
 }
 
 /* Spare room on a tall screen goes above and below the addresses alike. */

@@ -52,6 +52,7 @@
 }
 
 .sky-pane__sky,
+.sky-pane__line,
 .sky-pane__words,
 .sky-canvas {
   /* From the first letter to the last, the name is 5.56 times as wide as its font size. */
@@ -68,6 +69,7 @@
 /* On an upright screen each word gets a line, which makes the letters much larger. */
 @media (max-aspect-ratio: 4/5) {
   .sky-pane__sky,
+  .sky-pane__line,
   .sky-pane__words,
   .sky-canvas {
     --name-width: 3.18;
@@ -75,6 +77,24 @@
     --leading: 0.84;
     --name-size: calc((100cqw - 2 * var(--side)) / var(--name-width));
   }
+}
+
+/* The colors glide from one moment to the next. While time is running, every frame has its own. */
+.sky-backdrop,
+.sky-pane__sky {
+  --glide: 900ms ease-out;
+
+  transition:
+    --sky-zenith var(--glide),
+    --sky-middle var(--glide),
+    --sky-horizon var(--glide),
+    --level 1s cubic-bezier(0.3, 0.7, 0.2, 1),
+    --lean 700ms cubic-bezier(0.3, 1.5, 0.5, 1),
+    --rings 1s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+:root[data-passing] :is(.sky-backdrop, .sky-pane__sky) {
+  --glide: 0s;
 }
 
 /* Clouds and the moon thin out behind the letters. */
@@ -99,6 +119,13 @@
 
 .sky-hero__surface {
   grid-area: 1 / 1;
+  /* Without this, phones wait for a second tap before they count the first one. */
+  touch-action: manipulation;
+}
+
+/* A click pins an hour. */
+.sky-hero:has(.day-line) .sky-hero__surface {
+  cursor: pointer;
 }
 
 /* The page opens with the sun rising. See boot.ts. */
@@ -162,6 +189,7 @@
   }
 
   .sky-pane__sky,
+  .sky-pane__line,
   .sky-pane__words,
   .sky-canvas {
     /* What the sky and the tails have between them, for letters that take up 0.975 of their size. */

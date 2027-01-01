@@ -1,6 +1,7 @@
 import { profile } from "../../content/profile"
 import type { Place } from "./place"
-import type { Conditions, DayWeather } from "./weather"
+import { HOUR } from "./time"
+import type { Conditions, Forecast } from "./weather"
 
 /** Places and weather for tests. */
 
@@ -10,6 +11,12 @@ export const berlin: Place = {
   latitude: 52.5,
   longitude: 13.4,
   utcOffsetMinutes: 60,
+}
+export const newYork: Place = {
+  city: "New York",
+  latitude: 40.8,
+  longitude: -74,
+  utcOffsetMinutes: -300,
 }
 export const sydney: Place = {
   city: "Sydney",
@@ -41,15 +48,22 @@ export const conditions = (overrides: Partial<Conditions> = {}): Conditions => (
   wind: 6,
   windFrom: 90,
   humidity: 60,
+  uv: 0,
+  air: { us: 42, european: 25 },
   ...overrides,
 })
 
-/** A day that is the same all the way through, except for what `at` says about an hour. */
-export const day = (
+/**
+ * Weather around New Year's Day that is always the same, except for what `at` says about an hour. That
+ * day begins with hour 0, and the one before with −24.
+ */
+export const forecast = (
   overrides: Partial<Conditions> = {},
   at: (hour: number) => Partial<Conditions> = () => ({}),
-): DayWeather => ({
-  utcOffsetMinutes: 420,
+  place: Place = home,
+): Forecast => ({
+  utcOffsetMinutes: place.utcOffsetMinutes,
   current: conditions(overrides),
-  hourly: Array.from({ length: 24 }, (_, hour) => conditions({ ...overrides, ...at(hour) })),
+  start: instantAt("2027-01-01", 0, place) - 24 * HOUR,
+  hourly: Array.from({ length: 72 }, (_, index) => conditions({ ...overrides, ...at(index - 24) })),
 })

@@ -1,6 +1,6 @@
 import { sunAt, sunTimes } from "./astronomy"
 import type { Sun } from "./astronomy"
-import { darkness, skyColors } from "./palette"
+import { darkness, dustColors, skyColors } from "./palette"
 import type { Appearance, SkyColors } from "./palette"
 import type { Place } from "./place"
 import { altitudeToY, minutesToX } from "./projection"
@@ -54,15 +54,22 @@ export function createFrame(
   }
 }
 
+/** The CSS variables for anything written on a sky. They only change when day turns to night. */
+export const inkVariables = ({ colors: { ink } }: SkyFrame) => ({
+  "--sky-ink": ink,
+  "--sky-shade": ink === "#000000" ? "#ffffff" : "#000000",
+})
+
 /** The CSS variables that color a sky and place its sun, for whichever element shows it. */
-export function skyVariables({ point, darkness, sunshine, starlight, colors }: SkyFrame) {
+export function skyVariables(frame: SkyFrame) {
+  const { point, darkness, sunshine, starlight, colors } = frame
   const darkInk = colors.ink === "#000000"
   return {
+    ...inkVariables(frame),
     "--sky-zenith": colors.zenith,
     "--sky-middle": colors.middle,
     "--sky-horizon": colors.horizon,
-    "--sky-ink": colors.ink,
-    "--sky-shade": darkInk ? "#ffffff" : "#000000",
+    "--sky-haze": dustColors(colors).haze,
     // White letters would vanish on the white sun, so there they take the color of the sky.
     "--sky-ink-on-sun": darkInk ? colors.ink : colors.horizon,
     "--sun-x": point.x.toFixed(4),
@@ -75,12 +82,16 @@ export function skyVariables({ point, darkness, sunshine, starlight, colors }: S
   }
 }
 
+const showInToolbar = ({ colors }: SkyFrame) => {
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colors.zenith
+}
+
 /** Colors the whole page by a sky, and matches the browser's own toolbar and tab to it. */
 export function applyFrame(frame: SkyFrame): void {
   const { colors, appearance } = frame
   const theme = themeFrom(colors.horizon, appearance)
   const tints = tintsFrom(colors, theme.sheet, appearance)
-  const { style } = document.documentElement
+  const root = document.documentElement
   const variables = {
     ...skyVariables(frame),
     "--sheet": theme.sheet,
@@ -94,7 +105,19 @@ export function applyFrame(frame: SkyFrame): void {
     "--tint-middle": tints.middle,
     "--tint-horizon": tints.horizon,
   }
-  for (const [name, value] of Object.entries(variables)) style.setProperty(name, value)
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colors.zenith
+  root.removeAttribute("data-passing")
+  for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value)
+  showInToolbar(frame)
   showTabIcon(frame)
+}
+
+/**
+ * While time is running, only the sky and what the browser draws around the page keep up with it. To
+ * color the whole page again for every frame is too much for a phone, and the tab would load every
+ * single icon. They follow once time has got there.
+ */
+export function passFrame(frame: SkyFrame): void {
+  document.documentElement.setAttribute("data-passing", "")
+  document.body.style.setProperty("--surround", frame.colors.zenith)
+  showInToolbar(frame)
 }

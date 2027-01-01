@@ -2,7 +2,9 @@ import type { Place } from "./place"
 
 export const MINUTES_PER_DAY = 1440
 
-const MINUTE = 60_000
+/** In milliseconds. */
+export const MINUTE = 60_000
+export const HOUR = 60 * MINUTE
 const DAY = MINUTES_PER_DAY * MINUTE
 
 /** The UTC instant at which the current calendar day began in a place. */
@@ -15,6 +17,10 @@ export function startOfDay(now: number, { utcOffsetMinutes }: Place): number {
 export function minutesIntoDay(now: number, place: Place): number {
   return (now - startOfDay(now, place)) / MINUTE
 }
+
+/** How many days a moment is away from today in a place: -1 for yesterday, 1 for tomorrow. */
+export const daysFrom = (now: number, moment: number, place: Place): number =>
+  (startOfDay(moment, place) - startOfDay(now, place)) / DAY
 
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
 
@@ -34,5 +40,5 @@ export function formatClock(minutes: number): string {
   return `${((Math.floor(whole / 60) + 11) % 12) + 1}:${minute} ${whole < MINUTES_PER_DAY / 2 ? "AM" : "PM"}`
 }
 
-/** Formats an hour of the day, from 0 to 23, as "2 PM". */
-export const formatHour = (hour: number) => formatClock(hour * 60).replace(":00", "")
+/** The same without the minutes of a full hour, such as "2 PM", but "7:30 PM". */
+export const formatHour = (minutes: number) => formatClock(minutes).replace(":00", "")

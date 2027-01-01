@@ -18,7 +18,7 @@ const GUST_SPEED = 0.55
 const GUSTY_CLOUD_SPEED = 0.22
 
 type Carried = "drift" | "travel"
-type Eased = "cloud" | "rain" | "snow" | "gust"
+type Eased = "cloud" | "rain" | "snow" | "gust" | "dust"
 
 /** A sky to draw, apart from what builds up while it is being drawn. */
 export type StillScene = Omit<Scene, Carried> & {
@@ -33,7 +33,7 @@ export interface SkySource {
 }
 
 export interface Animation {
-  /** Draws the current scenes. Only needed when the picture is still. */
+  /** Draws the current scenes: with the next frame, or right away if the picture is still. */
   redraw: () => void
   stop: () => void
 }
@@ -51,6 +51,7 @@ function createMotion(drift: number) {
     rain: 0,
     snow: 0,
     gust: 0,
+    dust: 0,
     drift,
     travel: 0,
   }
@@ -58,7 +59,7 @@ function createMotion(drift: number) {
     // Nothing is falling yet, so it can start out as the right kind.
     if (shown.rain < 0.01) shown.snow = scene.snow
     const blend = still ? 1 : 1 - Math.exp(-elapsed * WEATHER_EASE)
-    for (const name of ["cloud", "rain", "snow", "gust"] as const) {
+    for (const name of ["cloud", "rain", "snow", "gust", "dust"] as const) {
       shown[name] += (scene[name] - shown[name]) * blend
     }
     shown.drift += elapsed * (scene.wind * CLOUD_SPEED + shown.gust * GUSTY_CLOUD_SPEED)
@@ -69,7 +70,7 @@ function createMotion(drift: number) {
 
 /**
  * Keeps the canvas showing the latest skies, at up to 30 frames a second, or at every frame while
- * the edge between them moves. Pauses while the canvas is out of view or the tab is hidden. With
+ * the edge between them moves or time runs. Pauses while the canvas is out of view or the tab is hidden. With
  * `still`, it only draws when asked.
  *
  * On a slow device it first draws fewer pixels, and if that isn't enough it stops moving.
@@ -90,9 +91,11 @@ export function animateSky(
   let previousFrame = 0
   let last = 0
   let edge = 0
+  let due = false
 
   function draw(time: number) {
     if (!renderer) return
+    due = false
     const elapsed = last ? Math.min(0.1, (time - last) / 1000) : 0
     edge = readEdge()
     last = time
@@ -128,10 +131,11 @@ export function animateSky(
 
   function loop(time: number) {
     request = requestAnimationFrame(loop)
-    if (previousFrame) adaptTo(time - previousFrame)
+    // While the page changes as well, the picture isn't to blame.
+    if (previousFrame && !due) adaptTo(time - previousFrame)
     previousFrame = time
     if (still) return
-    if (time - last >= FRAME_INTERVAL - 2 || readEdge() !== edge) draw(time)
+    if (due || time - last >= FRAME_INTERVAL - 2 || readEdge() !== edge) draw(time)
   }
 
   function resume() {
@@ -171,6 +175,7 @@ export function animateSky(
 
   return {
     redraw() {
+      due = true
       if (!still) return
       cancelAnimationFrame(request)
       follow(performance.now())

@@ -24,8 +24,12 @@
   white-space: nowrap;
 }
 
-.glass-button:active {
+.glass-button:where(:enabled):active {
   scale: 0.97;
+}
+
+.glass-button:disabled {
+  cursor: default;
 }
 
 .glass-button:focus-visible {
@@ -33,7 +37,7 @@
 }
 
 @media (hover: hover) {
-  .glass-button:hover {
+  .glass-button:where(:enabled):hover {
     background: color-mix(in srgb, var(--glass-shade) 45%, transparent);
   }
 }

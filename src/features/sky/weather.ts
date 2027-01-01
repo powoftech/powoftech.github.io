@@ -1,5 +1,8 @@
 import { loadJson } from "../../lib/loadJson"
+import type { Air } from "./air"
+import { days, HOURS, hoursSince, startOfHours } from "./openMeteo"
 import type { Coordinates } from "./place"
+import { HOUR } from "./time"
 
 export interface Conditions {
   /** Cloud cover from 0 to 1. */
@@ -20,12 +23,21 @@ export interface Conditions {
   windFrom: number
   /** Relative, in percent. */
   humidity: number
+  /** The UV index. Null if the service has none. */
+  uv: number | null
+  /** Comes from another service, so it is null until that has answered. See `withAir`. */
+  air: Air | null
 }
 
-/** Today's weather in one place: one entry per hour, plus the latest observation. */
-export interface DayWeather {
+/**
+ * The weather in one place from yesterday to tomorrow: one entry per hour, plus the latest
+ * observation.
+ */
+export interface Forecast {
   utcOffsetMinutes: number
   current: Conditions
+  /** When the first hour begins. */
+  start: number
   hourly: readonly Conditions[]
 }
 
@@ -44,18 +56,17 @@ const observed = [
   "wind_direction_10m",
   "relative_humidity_2m",
 ] as const
-const forecast = [...observed, "precipitation_probability"] as const
+const expected = [...observed, "precipitation_probability"] as const
 
-type Reading = Record<(typeof forecast)[number], unknown>
+type Reading = Record<(typeof expected)[number] | "uv_index", unknown>
 
 const weatherUrl = ({ latitude, longitude }: Coordinates) =>
   `https://api.open-meteo.com/v1/forecast?${new URLSearchParams({
     latitude: String(latitude),
     longitude: String(longitude),
-    current: observed.join(),
-    hourly: forecast.join(),
-    timezone: "auto",
-    forecast_days: "1",
+    current: [...observed, "uv_index"].join(),
+    hourly: [...expected, "uv_index"].join(),
+    ...days,
   })}`
 
 const isSnow = (code: number) => (code >= 71 && code <= 77) || code === 85 || code === 86
@@ -97,26 +108,68 @@ function toConditions(reading: Reading, hourlyRate = 1): Conditions {
     wind: number("wind_speed_10m"),
     windFrom: number("wind_direction_10m"),
     humidity: number("relative_humidity_2m"),
+    // The page can do without this one, and keeps the rest of the weather.
+    uv: typeof reading.uv_index === "number" ? reading.uv_index : null,
+    air: null,
   }
 }
 
 /** Reads an Open-Meteo response. Throws if anything is missing or malformed. */
-export function parseWeather(response: unknown): DayWeather {
+export function parseWeather(response: unknown): Forecast {
   const { current, hourly, utc_offset_seconds } = response as {
     current: Omit<Reading, "precipitation_probability"> & { time: string; interval: number }
-    hourly: Record<keyof Reading, unknown[]>
+    hourly: Record<(typeof expected)[number], unknown[]> & { time: string[]; uv_index?: unknown[] }
     utc_offset_seconds: number
   }
   const readingAt = (hour: number) =>
-    Object.fromEntries(forecast.map((name) => [name, hourly[name][hour]])) as Reading
-  const { precipitation_probability } = readingAt(Number(current.time.slice(11, 13)))
+    Object.fromEntries(
+      [...expected, "uv_index" as const].map((name) => [name, hourly[name]?.[hour]]),
+    ) as Reading
+  const thisHour = hourly.time.indexOf(`${current.time.slice(0, 13)}:00`)
+  const { precipitation_probability } = readingAt(thisHour)
   return {
     utcOffsetMinutes: utc_offset_seconds / 60,
     // The latest observation covers less than an hour, so its rain is scaled to match.
     current: toConditions({ ...current, precipitation_probability }, 3600 / current.interval),
-    hourly: Array.from({ length: 24 }, (_, hour) => toConditions(readingAt(hour))),
+    start: startOfHours(response),
+    hourly: Array.from({ length: HOURS }, (_, hour) => toConditions(readingAt(hour))),
   }
 }
+
+/** The hour that a moment falls into, or the nearest one that is known. */
+export function hourAt({ start, hourly }: Forecast, moment: number): Conditions {
+  return hourly[Math.min(hourly.length - 1, Math.max(0, hoursSince(start, moment)))]!
+}
+
+/** The hours of the day that begins at a midnight. Empty for a day that isn't known. */
+export function dayFrom({ start, hourly }: Forecast, midnight: number): readonly Conditions[] {
+  const first = hoursSince(start, midnight)
+  return first < 0 || first + 24 > hourly.length ? [] : hourly.slice(first, first + 24)
+}
+
+/**
+ * What the sky looks like at a moment. Clouds and rain change gradually from one hour to the next,
+ * and from now to the hours around it.
+ */
+export function weatherAt(forecast: Forecast, moment: number, now: number): Conditions {
+  const { current, start } = forecast
+  let from = start + hoursSince(start, moment) * HOUR
+  let to = from + HOUR
+  let [before, after] = [hourAt(forecast, from), hourAt(forecast, to)]
+  if (now >= from && now < to) {
+    if (now <= moment) [from, before] = [now, current]
+    else [to, after] = [now, current]
+  }
+  const progress = (moment - from) / (to - from)
+  const between = (name: "cloud" | "rain") => before[name] + (after[name] - before[name]) * progress
+  return { ...before, cloud: between("cloud"), rain: between("rain") }
+}
+
+/** The first and the last hour that all of these know about. */
+export const rangeOf = (forecasts: readonly Forecast[]): readonly [first: number, last: number] => [
+  Math.max(...forecasts.map(({ start }) => start)),
+  Math.min(...forecasts.map(({ start, hourly }) => start + (hourly.length - 1) * HOUR)),
+]
 
 export const loadWeather = (place: Coordinates, now?: number) =>
   loadJson({ url: weatherUrl(place), lifetime: LIFETIME, parse: parseWeather }, now)

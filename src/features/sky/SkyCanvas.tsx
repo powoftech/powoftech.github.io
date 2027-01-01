@@ -5,7 +5,7 @@ import { useMediaQuery } from "../../lib/useMediaQuery"
 import { moonAt, siderealTime } from "./astronomy"
 import { windStrength } from "./measures"
 import type { Effects } from "./measures"
-import { cloudColors } from "./palette"
+import { cloudColors, dustColors } from "./palette"
 import { animateSky } from "./renderer/animate"
 import type { Animation, StillScene } from "./renderer/animate"
 import type { Sky } from "./useSkies"
@@ -21,20 +21,22 @@ export interface ActingSky {
   shown: Conditions | null
 }
 
-function toScene({ sky: { frame, weather }, effects, shown }: ActingSky): StillScene {
-  const now = weather?.current
+function toScene({ sky: { frame, conditions }, effects, shown }: ActingSky): StillScene {
+  const rain = conditions?.rain ?? 0
   return {
     sun: frame.point,
     moon: moonAt(frame.instant, frame.place),
     latitude: frame.place.latitude,
     sidereal: siderealTime(frame.instant, frame.place),
     darkness: frame.darkness,
-    cloud: now?.cloud ?? 0,
-    rain: effects.falling ?? now?.rain ?? 0,
+    cloud: conditions?.cloud ?? 0,
+    rain: effects.falling ?? rain,
     snow: shown?.snow ? 1 : 0,
-    wind: now ? windStrength(now) : 0,
+    wind: conditions ? windStrength(conditions) : 0,
     gust: effects.lean,
-    ...cloudColors(frame.colors, frame.darkness, now?.rain ?? 0, frame.appearance),
+    dust: effects.dust,
+    grit: dustColors(frame.colors).grit,
+    ...cloudColors(frame.colors, frame.darkness, rain, frame.appearance),
   }
 }
 
@@ -43,7 +45,7 @@ interface SkyCanvasProps {
   skies: readonly ActingSky[]
 }
 
-/** Stars, moon, clouds, wind and whatever falls, drawn over the CSS skies. Decorative, optional. */
+/** Stars, moon, clouds, wind, dust and whatever falls, drawn over the CSS skies. Decorative, optional. */
 export function SkyCanvas({ skies }: SkyCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const animation = useRef<Animation>(null)

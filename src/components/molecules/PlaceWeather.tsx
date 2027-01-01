@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from "react"
 
-import { measureNames } from "../../features/sky/measures"
+import { shownMeasures } from "../../features/sky/measures"
 import type { MeasureName, Units } from "../../features/sky/measures"
 import type { Conditions } from "../../features/sky/weather"
 import { WeatherNumber } from "../atoms/WeatherNumber"
@@ -32,7 +32,7 @@ export function PlaceWeather(props: PlaceWeatherProps) {
       <p className="place-weather__detail">{detail}</p>
       {conditions && (
         <div className="place-weather__numbers" onKeyDown={onKeyDown}>
-          {measureNames.map((name) => (
+          {shownMeasures.map((name) => (
             <div className="place-weather__cell" key={name}>
               <WeatherNumber
                 conditions={conditions}

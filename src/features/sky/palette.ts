@@ -123,6 +123,15 @@ export function skyColors(
 /** How dark the sky is, from 0 in daylight to 1 once the faintest stars are out. */
 export const darkness = (altitude: number) => clamp01((-altitude - 4) / 12)
 
+/**
+ * The color of polluted air, and of the specks in it. They have to show against the sky, and must not
+ * look like stars at night.
+ */
+export const dustColors = ({ ink }: SkyColors) =>
+  ink === "#000000"
+    ? { haze: "#c4b0a0", grit: "#57464f" }
+    : { haze: pantone.moonscape, grit: "#b08f78" }
+
 const white = hexToOklab("#ffffff")
 
 /** Cloud colors that belong to the sky around them: sunlit edges and shaded undersides. */

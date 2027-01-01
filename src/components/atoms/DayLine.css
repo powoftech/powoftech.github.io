@@ -1,23 +1,67 @@
-/* Fills the box it is given. The label passes over anything, so it brings its own background. */
+/*
+ * Fills the box it is given, and needs --above, the room between it and the label of the marker.
+ * Everything that moves gets its place from dayPlaces.ts.
+ */
 .day-line {
+  --swell: 350ms cubic-bezier(0.3, 1.4, 0.5, 1);
+  /* 44 pixels, unless it would reach into the label. */
+  --drop: min(2.75rem, 2 * var(--above) + 0.5rem);
+
+  /* A longer text in the label is no reason to lay out the whole heading again. */
+  contain: layout;
   container-type: size;
   pointer-events: none;
+}
+
+/* Both lines have a round gap where the drop of glass is, --clearing wide from its middle. */
+.day-line__path,
+.day-marker__line {
+  --clearing: 0px;
+
+  transition: --clearing var(--swell);
+}
+
+[data-lifted] > :is(.day-line__path, .day-marker__line) {
+  --clearing: calc(var(--drop) / 2);
 }
 
 .day-line__path {
   animation: day-line-draw 900ms ease-out;
   height: 100%;
+}
+
+.day-line__path > svg,
+.day-marker__lens > svg {
+  height: 100%;
   overflow: visible;
   width: 100%;
 }
 
-.day-line__path path {
+[data-lifted] > .day-line__path {
+  mask-clip: no-clip;
+  mask-image: radial-gradient(
+    circle,
+    transparent calc(var(--clearing) - 0.5px),
+    #000000 var(--clearing)
+  );
+  mask-size: 200cqw 200cqh;
+}
+
+.day-line__stroke {
   fill: none;
-  stroke: var(--sky-ink);
   stroke-linecap: round;
-  stroke-opacity: 0.7;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+}
+
+.day-line__over,
+.day-line__ahead {
+  stop-color: var(--sky-ink);
+  stop-opacity: 0.85;
+}
+
+.day-line__over {
+  stop-opacity: 0.35;
 }
 
 @keyframes day-line-draw {
@@ -30,44 +74,14 @@
   }
 }
 
-.day-line__dot,
-.day-line__label {
-  left: 0;
-  position: absolute;
-  top: 0;
-}
-
-.day-line__dot {
-  --size: 0.75rem;
-
-  background: var(--sky-ink);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2.5px var(--sky-shade);
-  height: var(--size);
-  margin: calc(var(--size) / -2);
-  translate: calc(var(--x) * 100cqw) calc(var(--y) * 100cqh);
-  width: var(--size);
-}
-
-.day-line__label {
-  --width: 7.25rem;
-
-  background: var(--sky-shade);
-  border-radius: 999px;
-  color: var(--sky-ink);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 1.625rem;
-  text-align: center;
-  translate: clamp(0.25rem, var(--x) * 100cqw - var(--width) / 2, 100cqw - var(--width) - 0.25rem)
-    calc(var(--y) * 100cqh - 2.375rem);
-  white-space: nowrap;
-  width: var(--width);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .day-line__path {
     animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .day-line__over {
+    stop-opacity: 0.6;
   }
 }

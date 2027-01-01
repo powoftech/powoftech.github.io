@@ -27,7 +27,9 @@ export function App() {
       <main id="top">
         <SkyHero skies={skies} titleRef={title} />
         <div className="sheet" data-resting={resting || undefined} ref={sheet}>
+          <span className="sheet__edge" data-glide="sheet" />
           <SheetHandle
+            glide="handle"
             href={titleGone ? "#top" : "#connect"}
             label={titleGone ? `${profile.name}, ${copy.nav.backToTop}` : copy.connect.show}
             raised={titleGone}
@@ -35,8 +37,8 @@ export function App() {
           />
           <div className="column">
             <Contacts
-              today={skies && formatDate(skies.home.frame.instant, profile.location)}
-              visitorCity={skies?.visitor?.frame.place.city}
+              today={skies && formatDate(skies.now, profile.location)}
+              visitorCity={skies?.visitor?.place.city}
             />
           </div>
         </div>

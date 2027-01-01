@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { contrast, hexToOklab, luminance, mixOklab, oklabToHex } from "../../lib/color"
 import type { Oklab } from "../../lib/color"
-import { darkness, pantone, skyColors } from "./palette"
+import { darkness, dustColors, pantone, skyColors } from "./palette"
 import type { Appearance, SkyColors } from "./palette"
 
 const appearances: Appearance[] = ["light", "dark"]
@@ -51,6 +51,13 @@ describe("skyColors", () => {
     )
     // One comparison for all of them, because thousands take seconds on a busy computer.
     expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(appearances)("keeps text readable in polluted air in %s appearance", (appearance) => {
+    for (const sun of everySun) {
+      const colors = skyColors(sun, 0, appearance)
+      expect(contrast(colors.ink, dustColors(colors).haze)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it("shows Aqua Splash by day and Galaxy Blue at night", () => {

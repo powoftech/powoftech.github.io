@@ -43,6 +43,11 @@ body {
   overflow-x: clip;
 }
 
+/* While time is running, only the sky keeps up with it. See passFrame in features/sky/frame.ts. */
+:root[data-passing] body {
+  background: var(--surround);
+}
+
 body:has(.sheet-handle[data-raised]) {
   background: var(--sheet);
 }

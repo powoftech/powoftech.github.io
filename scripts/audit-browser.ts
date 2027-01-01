@@ -6,8 +6,21 @@ import type { Browser, Page } from "@playwright/test"
 import { launch, openSite, runAll } from "./lib/browser.ts"
 import type { Moment, Visitor } from "./lib/browser.ts"
 import { contactAudits } from "./lib/contacts.ts"
-import { inspectText } from "./lib/pixels.ts"
+import { markerAudits } from "./lib/marker.ts"
+import { numberAudits } from "./lib/numbers.ts"
+import { inspectText, photographStill } from "./lib/pixels.ts"
 import { auditAccessibility, check, results } from "./lib/report.ts"
+import {
+  number,
+  numbers,
+  pane,
+  placeOfHour,
+  seam,
+  seamReaches,
+  skiesSettle,
+  words,
+} from "./lib/sky.ts"
+import { travelAudits } from "./lib/travel.ts"
 
 const email = "phuong@powoftech.me"
 const widths = [320, 375, 768, 1024, 1440]
@@ -47,33 +60,6 @@ const sideways: typeof screens = [
 const browser = await launch()
 const started = Date.now()
 
-/** Waits until it is clear how many skies there are, and until they have stopped moving. */
-async function skiesSettle(page: Page) {
-  await page.locator(":root[data-skies]").waitFor()
-  await page.waitForFunction(
-    () => document.querySelector(".sky-hero")!.getAnimations().length === 0,
-  )
-}
-const pane = (page: Page, side: "home" | "visitor") =>
-  page.locator(`.sky-pane[data-side="${side}"]`)
-const numbers = (page: Page, side: "home" | "visitor") => pane(page, side).getByRole("button")
-const number = (page: Page, side: "home" | "visitor", name: string) =>
-  pane(page, side).getByRole("button", { name })
-const words = (page: Page, side: "home" | "visitor") =>
-  pane(page, side).locator(".place-weather").innerText()
-const seam = (page: Page) =>
-  page
-    .locator(".sky-hero")
-    .evaluate((hero) => Number(getComputedStyle(hero).getPropertyValue("--seam")))
-const seamReaches = (page: Page, value: number) =>
-  page.waitForFunction(
-    (wanted) => {
-      const style = getComputedStyle(document.querySelector(".sky-hero")!)
-      return Math.abs(Number(style.getPropertyValue("--seam")) - wanted) < 0.001
-    },
-    value,
-    { timeout: 4000 },
-  )
 /** Adds up everything that moved without being asked to. */
 const layoutShift = (page: Page) =>
   page.evaluate(
@@ -170,12 +156,13 @@ async function auditSecondSky(visitor: Visitor, expected: RegExp, coordinates: s
 
   const asked = requests.map((url) => new URL(url))
   const places = asked
-    .filter(({ host }) => host === "api.open-meteo.com")
+    .filter(({ host }) => host.endsWith("open-meteo.com"))
     .map(({ searchParams }) => `${searchParams.get("latitude")},${searchParams.get("longitude")}`)
+  const wanted = ["10.7769,106.7009", coordinates].flatMap((place) => [place, place])
   check(
     `each service is asked only for what is needed, ${visitor}`,
     asked.filter(({ host }) => host === "get.geojs.io").length === 1 &&
-      places.sort().join(" ") === ["10.7769,106.7009", coordinates].sort().join(" "),
+      places.sort().join(" ") === wanted.sort().join(" "),
     requests.join(" "),
   )
   check(`no errors with two skies, ${visitor}`, errors.length === 0, errors.join("; "))
@@ -183,7 +170,7 @@ async function auditSecondSky(visitor: Visitor, expected: RegExp, coordinates: s
   await seamReaches(page, 0.5)
   check(
     `a second look asks nobody again, ${visitor}`,
-    requests.length === 3,
+    requests.length === 5,
     String(requests.length),
   )
   await close()
@@ -229,7 +216,7 @@ async function auditWidening() {
   await seamReaches(page, 0.38)
   check("so does the city's", true)
 
-  const button = (await number(page, "home", "wind").boundingBox())!
+  const button = (await number(page, "home", "UV index").boundingBox())!
   await page.mouse.move(button.x + 20, button.y + 20, { steps: 5 })
   await page.waitForTimeout(300)
   check("numbers stay put under the pointer", (await seam(page)) === 0.38, String(await seam(page)))
@@ -256,15 +243,22 @@ async function auditNumbers(width: number, height: number) {
   await page.locator(".sky-canvas[data-ready]").waitFor()
   await page.locator(".sky-hero[data-skies='two']").waitFor()
   await seamReaches(page, 0.5)
-  const labels = () => page.locator(".day-line__label").allInnerTexts()
+  const labels = () => page.locator(".day-marker__label").allInnerTexts()
   const effects = (side: "home" | "visitor") =>
-    pane(page, side).evaluate((element) => {
-      const read = (name: string) => Number(getComputedStyle(element).getPropertyValue(name))
-      return { level: read("--level"), lean: read("--lean"), mist: read("--mist") }
-    })
+    page.evaluate((side) => {
+      const read = (layer: string, name: string) => {
+        const element = document.querySelector(`[data-side="${side}"]${layer}`)!
+        return Number(getComputedStyle(element).getPropertyValue(name))
+      }
+      return {
+        level: read(" .sky-pane__sky", "--level"),
+        rings: read(" .sky-pane__sky", "--rings"),
+        dust: read(".sky-mist", "--dust"),
+      }
+    }, side)
   const settle = () =>
     page.waitForFunction(() =>
-      [...document.querySelectorAll(".sky-pane, .sky-mist")].every(
+      [...document.querySelectorAll(".sky-pane__sky, .sky-mist")].every(
         (part) => part.getAnimations().length === 0,
       ),
     )
@@ -290,17 +284,16 @@ async function auditNumbers(width: number, height: number) {
   const line = (await pane(page, "home").locator(".day-line").boundingBox())!
   const inside = line.x >= width / 2 - 1 && line.x + line.width <= width + 1 && line.y > 0
   check(`each line stays on its side, ${label}`, inside, JSON.stringify(line))
-  // Midnight is at 7% of the width, and 11 PM at 93%.
-  await page.mouse.move(line.x + line.width * (0.07 + (0.86 * 15) / 23), 150)
+  await page.mouse.move((await placeOfHour(page, "home", 15)).x, 150)
   check(
-    `pointing reads that hour on both sides, ${label}`,
-    (await labels()).join() === "93° at 3 PM,32° at 3 PM",
+    `pointing reads that hour, and the same moment on the other side, ${label}`,
+    (await labels()).join() === "93° at 3 PM,18° at 3 AM",
     (await labels()).join(),
   )
   const [mine, theirs] = [await words(page, "home"), await words(page, "visitor")]
   check(
     `the words follow, ${label}`,
-    mine.includes("3 PM, clear") && theirs.includes("3 PM, snowing"),
+    mine.includes("3 PM, clear") && theirs.includes("3 AM, snowing"),
   )
   for (const [x, hour] of [
     [line.x + line.width - 2, "11 PM"],
@@ -308,7 +301,7 @@ async function auditNumbers(width: number, height: number) {
   ] as const) {
     await page.mouse.move(x, 150)
     const boxes = await page
-      .locator(".day-line__label")
+      .locator(".day-marker__label")
       .evaluateAll((parts) =>
         parts.map((part) => part.getBoundingClientRect()).map(({ left, right }) => [left, right]),
       )
@@ -325,24 +318,24 @@ async function auditNumbers(width: number, height: number) {
     (await labels()).every((text) => text.endsWith("now")),
   )
 
-  await number(page, "home", "wind").click()
+  await number(page, "home", "UV index").click()
   await settle()
-  const [east, west] = [await effects("home"), await effects("visitor")]
+  const [day, night] = [await effects("home"), await effects("visitor")]
   check(
-    `letters lean with the wind on either side, ${label}`,
-    east.lean > 0.3 && west.lean < -0.7 && east.level === 1,
-    `${east.lean} and ${west.lean}`,
+    `there are as many rings as the UV index says, ${label}`,
+    day.rings === 8 && night.rings === 0 && day.level === 1,
+    `${day.rings} and ${night.rings}`,
   )
-  await number(page, "home", "humidity").click()
+  await number(page, "home", "Air quality").click()
   await settle()
-  const mist = await page
-    .locator(".sky-mist")
-    .evaluateAll((parts) =>
-      parts.map((part) => Number(getComputedStyle(part).getPropertyValue("--mist"))),
-    )
-  check(`mist rises in humid air, ${label}`, mist[0]! > 0.3 && mist[1]! > 0.8, mist.join())
+  const [dusty, clearer] = [await effects("home"), await effects("visitor")]
+  check(
+    `dust hangs in polluted air, ${label}`,
+    dusty.dust > 0.2 && dusty.dust > clearer.dust && dusty.rings === 0,
+    `${dusty.dust} and ${clearer.dust}`,
+  )
 
-  await number(page, "home", "humidity").click()
+  await number(page, "home", "Air quality").click()
   check(`touching it again puts it away, ${label}`, (await labels()).length === 0)
   await number(page, "home", "rain").click()
   check(
@@ -366,7 +359,9 @@ async function auditFalling() {
   await page.locator(".sky-canvas[data-ready]").waitFor()
   await skiesSettle(page)
   const picture = (side: "left" | "right") =>
-    page.screenshot({ clip: { x: side === "left" ? 0 : 600, y: 0, width: 600, height: 40 } })
+    photographStill(page, { x: side === "left" ? 0 : 600, y: 0, width: 600, height: 40 })
+  // The label of the line is up there as well.
+  await page.addStyleTag({ content: ".day-line { visibility: hidden !important }" })
   await page.waitForTimeout(1200)
   const before = [await picture("left"), await picture("right")]
   await number(page, "home", "rain").click()
@@ -406,7 +401,7 @@ async function auditKeyboard() {
   await page.keyboard.press("ArrowRight")
   check(
     "arrows move through the day",
-    (await said()) === "Temperature at 3 PM: 34° in Ho Chi Minh City, 0° in Berlin",
+    (await said()) === "Temperature: 34° at 3 PM in Ho Chi Minh City, −4° at 9 AM in Berlin",
     await said(),
   )
   for (let press = 0; press < 20; press++) await page.keyboard.press("ArrowLeft")
@@ -442,7 +437,13 @@ async function auditTouch() {
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(x!, y!) })
     }
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await page.waitForTimeout(300)
+    // The page coasts on for a while, and a tap would only stop it.
+    let [before, after] = [-1, 0]
+    while (before !== after) {
+      before = after
+      await page.waitForTimeout(150)
+      after = await page.evaluate(() => scrollY)
+    }
   }
   const scrolls = async (label: string) => {
     await swipe([100, 350], [100, 100])
@@ -464,7 +465,7 @@ async function auditTouch() {
   check("another tap evens them out", true)
 
   await number(page, "home", "temperature").tap()
-  const labels = () => page.locator(".day-line__label").allInnerTexts()
+  const labels = () => page.locator(".day-marker__label").allInnerTexts()
   await scrolls("with a number open")
   check(
     "and reads no other hour",
@@ -472,9 +473,10 @@ async function auditTouch() {
     (await labels()).join(),
   )
   await page.touchscreen.tap(8, 150)
+  await page.locator("button.day-marker__label").first().waitFor()
   check(
-    "a tap reads an hour",
-    (await labels()).every((text) => text.endsWith("at 12 AM")),
+    "a tap pins an hour",
+    /at 6 AM,.* at 12 AM$/.test((await labels()).join()),
     (await labels()).join(),
   )
   await close()
@@ -483,12 +485,15 @@ async function auditTouch() {
 async function auditOpening() {
   const moment = { time: "14:00", weather: "clear" } as const
   const { page, close } = await openSite(browser, moment)
-  const sky = pane(page, "home").locator(".sky-pane__sky")
-  const rising = () => sky.evaluate((element) => element.getAnimations().length > 0)
+  const rising = () =>
+    page.evaluate(() =>
+      document
+        .querySelector(".sky-pane__sky")!
+        .getAnimations()
+        .some((each) => (each as CSSAnimation).animationName === "sun-rise"),
+    )
   check("the page opens with the sun rising", await rising())
-  await page.waitForFunction(
-    () => document.querySelector(".sky-pane__sky")!.getAnimations().length === 0,
-  )
+  while (await rising()) await page.waitForTimeout(50)
   await numbers(page, "home").first().click()
   await numbers(page, "home").first().click()
   check("the sun rises only once", !(await rising()))
@@ -504,11 +509,18 @@ async function auditOpening() {
     await still.page.locator(".sky-hero[data-skies='two']").waitFor()
     if (label === "with reduced motion") {
       check("the second sky is simply there", (await seam(still.page)) === 0.5)
-      await number(still.page, "home", "wind").click()
-      const moving = await still.page
-        .locator(".letters")
-        .evaluateAll((all) => all.some((each) => getComputedStyle(each).transform !== "none"))
-      check("and no letter leans", !moving)
+      await number(still.page, "home", "UV index").click()
+      const rings = await pane(still.page, "home")
+        .locator(".sky-pane__sky")
+        .evaluate((element) => ({
+          count: getComputedStyle(element).getPropertyValue("--rings"),
+          moving: element.getAnimations().length,
+        }))
+      check(
+        "and so are the rings",
+        rings.count === "8" && rings.moving === 0,
+        JSON.stringify(rings),
+      )
     }
     await still.close()
   }
@@ -901,12 +913,14 @@ async function auditSideways(
     })
   check(`the page is surrounded by sky, ${label}`, (await surroundings()) === "sky")
 
-  for (const measure of ["temperature", "wind"]) {
+  for (const measure of ["temperature", "UV index"]) {
     await number(page, "home", measure).click()
     const sides = await page.evaluate(() =>
       [...document.querySelectorAll(".sky-pane")].map((pane) => {
         const box = (selector: string) => pane.querySelector(selector)!.getBoundingClientRect()
-        const [line, dot, tag] = [".day-line path", ".day-line__dot", ".day-line__label"].map(box)
+        const [line, dot, tag] = [".day-line path", ".day-marker__dot", ".day-marker__label"].map(
+          box,
+        )
         // The letters start a little below the top of their box, which is empty there.
         const { fontSize } = getComputedStyle(pane.querySelector(".letters")!)
         const horizon = box(".sky-pane__sky").bottom
@@ -947,6 +961,7 @@ async function auditReading(
   colorScheme: Scheme,
   [width, height]: (typeof screens)[number],
   press?: string,
+  hour?: number,
 ) {
   const { page, close } = await openSite(
     browser,
@@ -958,10 +973,14 @@ async function auditReading(
   await skiesSettle(page)
   await numbers(page, "home").first().waitFor()
   if (press) await number(page, "home", press).click()
+  if (hour !== undefined) {
+    const { x, y } = await placeOfHour(page, "home", hour)
+    await page.mouse.click(x, y)
+  }
   // The clouds fade in, and the sky changes color with them.
   await page.waitForTimeout(1200)
   const two = moment.visitor !== undefined
-  const label = `${moment.time} ${moment.weather} ${moment.visitor ?? "alone"} ${press ?? "at rest"} ${colorScheme} ${width}x${height}`
+  const label = `${moment.time} ${moment.weather} ${moment.visitor ?? "alone"} ${press ?? "at rest"}${hour === undefined ? "" : ` at ${hour}`} ${colorScheme} ${width}x${height}`
   // Large text needs 3:1, and small text 4.5:1.
   for (const [text, minimum] of [
     ["name", 3],
@@ -1163,9 +1182,9 @@ async function auditWithoutScripts() {
 
 const laptop: (typeof screens)[number] = [1440, 900]
 const phone: (typeof screens)[number] = [390, 844]
-const eachWay = (moment: Moment, press?: string) =>
+const eachWay = (moment: Moment, press?: string, hour?: number) =>
   [laptop, phone].flatMap((screen) =>
-    schemes.map((scheme) => () => auditReading(moment, scheme, screen, press)),
+    schemes.map((scheme) => () => auditReading(moment, scheme, screen, press, hour)),
   )
 
 /** Safari's engine, which is behind the other browsers on an iPhone as well. */
@@ -1224,8 +1243,13 @@ const parts = {
     ...eachWay({ time: "21:50", weather: "clear", visitor: "berlin", theirs: "partlyCloudy" }),
     ...eachWay({ time: "05:50", weather: "partlyCloudy", visitor: "auckland", theirs: "clear" }),
     // With each effect at its strongest.
-    ...["temperature", "rain", "wind", "humidity"].flatMap((press) =>
+    ...["temperature", "rain"].flatMap((press) =>
       eachWay({ time: "17:33", weather: "rain", visitor: "newYork", theirs: "snow" }, press),
+    ),
+    ...["12:00", "17:33", "21:00"].flatMap((time) =>
+      ["Air quality", "UV index"].flatMap((press) =>
+        eachWay({ time, weather: "worst", visitor: "newYork" }, press, 12),
+      ),
     ),
     () => auditReading({ time: "17:33", weather: "clear" }, "light", laptop),
     () => auditReading({ time: "17:33", weather: "clear" }, "light", phone),
@@ -1249,17 +1273,17 @@ const parts = {
       () => auditSideways(safari, screen, visitor),
     ]),
   ),
+  numbers: engines.flatMap((engine) => numberAudits(engine, [...screens, ...sideways])),
+  marker: engines.flatMap((engine) => markerAudits(engine, [...screens, ...sideways])),
+  travel: engines.flatMap((engine) => travelAudits(engine, [...screens, ...sideways])),
   contacts: engines.flatMap((engine) => contactAudits(engine, [...screens, ...sideways])),
   moments: widths.flatMap((width) =>
     schemes.flatMap((scheme) => moments.map((moment) => () => auditMoment(width, scheme, moment))),
   ),
 }
-const chosen = Object.keys(parts).filter(
-  (part) => process.argv[2] === part,
-) as (keyof typeof parts)[]
-const jobs = (
-  chosen.length ? chosen : (["flows", "sideways", "contacts", "reading", "moments"] as const)
-).flatMap((part) => parts[part])
+const names = Object.keys(parts) as (keyof typeof parts)[]
+const chosen = names.filter((part) => process.argv[2] === part)
+const jobs = (chosen.length ? chosen : names).flatMap((part) => parts[part])
 
 try {
   await mkdir("artifacts", { recursive: true })
