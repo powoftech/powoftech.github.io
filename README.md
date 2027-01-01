@@ -51,7 +51,7 @@ Run the performance audit on its own. It measures the site without a graphics ca
 - Every other color, and how it follows the sky: `src/features/sky/theme.ts`
 - Type and spacing: `src/styles/tokens.css`
 
-Changed the name? It is set in a font that holds only its own letters, so that it spans the screen exactly on every device. Run `vpx ./scripts/subset-name-font.ts` to make a new one, then update `--name-width` in `SkyHero.css`: the width of the letters, from the first edge to the last, divided by their font size.
+Changed the name? It is set in a font that holds only its own letters, so that it spans the screen exactly on every device. Run `vpx ./scripts/subset-name-font.ts` to make a new one, and the outline of the name for the banner, then update `--name-width` in `SkyHero.css`: the width of the letters, from the first edge to the last, divided by their font size.
 
 Moving city? Change `location` in `profile.ts`. The offset is fixed, so a city with daylight saving time needs more than that. Then draw the new skyline for the stamp in `Skyline.tsx`, and a tiny one for the browser's tab in `tabIcon.ts`, and update the city in `index.html`. After a build, with the preview server running, `vp run og-image` retakes the picture used in link previews, and `vp run icons` remakes the icon files.
 
@@ -88,6 +88,34 @@ Every line on the card is a multiple of `--rule`, the distance between the lines
 `sendForm.ts` sends the postcard to [Formspree](https://formspree.io/), and only believes that it arrived if Formspree says so. Until then the card is in the air, its fields are locked, and the button shows a spinner, for at least 0.7 seconds. Then the postmark lands, and the card stays locked until the visitor writes another. If not, the message stays on the card, and can go through the visitor's own mail app instead. The free plan passes on 50 a month and holds back the rest. The form has to work without a captcha, because that would be another page.
 
 The addresses arrive as one and are dealt out by scrolling, and the postcard rises out of the sheet, with scroll-driven animations. At the top of the page neither shows, because iPhones also draw the page behind Safari's toolbar. Browsers without such animations show them in place.
+
+## The banner for the GitHub profile
+
+A README can't embed a page, only pictures. So `.github/workflows/banner.yml` draws the top of the page as an SVG every hour, with the sun, the moon, the stars and the weather of that moment, and puts it on the `banner` branch, in light and dark. This goes into the README of `powoftech/powoftech`:
+
+```html
+<a href="https://powoftech.github.io/">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://raw.githubusercontent.com/powoftech/powoftech.github.io/banner/dark.svg"
+    />
+    <img
+      src="https://raw.githubusercontent.com/powoftech/powoftech.github.io/banner/light.svg"
+      alt="Phuong Dang, under the sky over Ho Chi Minh City as it is right now. Go to my website."
+      width="100%"
+    />
+  </picture>
+</a>
+
+<sub>Weather from <a href="https://open-meteo.com/">Open-Meteo</a></sub>
+```
+
+`banner.ts` draws it from the same colors and positions as the page, and without a browser. `clouds.ts` does on the processor what the shader does on the graphics card, and its clouds go into the SVG as a small PNG. They drift, the stars twinkle and the rain falls with CSS, unless reduced motion is on. `vp run banner` draws both pictures into `artifacts/banner`.
+
+Open-Meteo limits how much one address can ask for, and GitHub's computers share theirs. So the last forecast stays on the branch as well. It is good until the end of the next day, and after that the sky is clear and the banner only says what time it is.
+
+GitHub only runs the schedule from `main`, sometimes late, and turns it off after 60 days without activity in the repository. It can be turned on again under Actions.
 
 ## Privacy
 

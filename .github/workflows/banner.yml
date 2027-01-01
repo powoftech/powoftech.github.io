@@ -1,0 +1,57 @@
+name: Draw the banner
+
+# Puts the sky over the city on the `banner` branch, for the README of the GitHub profile.
+on:
+  schedule:
+    # Not on the hour, when GitHub is busiest and may skip runs.
+    - cron: "7 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: banner
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+      - name: Install Vite+ runtime
+        run: npm install --global vite-plus@1.12.0
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+      # For when the weather service refuses. The first time there is none.
+      - name: Get the last forecast
+        run: |
+          mkdir -p artifacts/banner
+          git fetch --depth=1 origin banner &&
+            git show FETCH_HEAD:forecast.json > artifacts/banner/forecast.json ||
+            echo "There is no forecast yet"
+      - name: Draw
+        run: vp run banner
+      # Always as a single commit, so that the repository doesn't grow.
+      - name: Publish
+        working-directory: artifacts/banner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --initial-branch=banner
+          git add --all
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message="chore: draw the sky"
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" banner
