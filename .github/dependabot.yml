@@ -12,7 +12,7 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # Vite+ is pinned in the catalog and in every workflow, so update it by hand.
+      # Dependabot can't update the `vite` alias to match, so update both with `vp migrate`.
       # Listing the update types keeps security updates on.
       - dependency-name: vite
         update-types:
