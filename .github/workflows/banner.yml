@@ -2,9 +2,6 @@ name: Draw the banner
 
 # Puts the sky over the city on the `banner` branch, for the README of the GitHub profile.
 on:
-  schedule:
-    # Not on the hour, when GitHub is busiest and may skip runs.
-    - cron: "7 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
