@@ -1,0 +1,28 @@
+name: Idea
+description: Suggest a feature or a change to the design
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please wait for an answer before you write any code. This is a personal website, so a good idea may still not be a fit.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this make better?
+      description: The problem it solves, or what visitors would get out of it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: Sketches and examples from elsewhere are welcome.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself
